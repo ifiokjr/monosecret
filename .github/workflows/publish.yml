@@ -42,7 +42,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.tag || github.ref_name }}
+  # A recovery joins the canonical tag publish's group so the two are ordered
+  # together; dry runs keep the same per-tag key as before.
+  group: ${{ github.workflow }}-${{ inputs.tag || inputs.recover_npm || github.ref_name }}
   # Never cancel a publish mid-flight: a partial registry publish is worse than
   # a queued run waiting its turn.
   cancel-in-progress: false
@@ -381,8 +383,26 @@ jobs:
       # the trusted-publishing OIDC exchange and failed the 0.5.0 npm publish
       # with ENEEDAUTH. No token fallback exists or is added here: OIDC is the
       # only credential.
+      # Inline on purpose: a `workflow_dispatch` on a branch retrying an older
+      # tag checks out that tag, which may not contain newer helper scripts.
       - name: confirm the publish toolchain supports trusted publishing
-        run: scripts/release/confirm-npm-toolchain.sh
+        run: |
+          set -euo pipefail
+          echo "node=$(node --version) npm=$(npm --version) pnpm=$(pnpm --version)"
+          node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 14)) { console.error(`node ${process.versions.node} is below 22.14.0`); process.exit(1); }'
+          if ! printf '%s\n%s\n' "11.5.1" "$(npm --version)" | sort -V -C; then
+            echo "::error::npm $(npm --version) is below 11.5.1, so it cannot perform the trusted-publishing OIDC exchange" >&2
+            exit 1
+          fi
+          npm_path="$(command -v npm)"
+          case "$npm_path" in
+          /*) ;;
+          *)
+            echo "::error::npm resolved to a non-absolute path: $npm_path" >&2
+            exit 1
+            ;;
+          esac
+          echo "NPM_CONFIG_NPM_PATH=$npm_path" >> "$GITHUB_ENV"
         shell: devenv shell -- bash -e {0}
       - name: check publish readiness
         env:
@@ -469,21 +489,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   recover:
-    # Backfill the npm publications for a release whose tag run failed on npm,
-    # without touching the tag, the 44 draft assets, or the five publications
-    # that already landed. Dispatched from main so the reviewed manifest and
-    # helper are trustworthy; the tag checkout supplies the exact package
-    # sources the pinned bytes came from.
+    # Backfill the npm publications for v0.5.1 only, without touching the tag,
+    # the 44 draft assets, or the five publications that already landed.
     if: >-
       github.repository == 'ifiokjr/monosecret' &&
       github.ref == 'refs/heads/main' &&
-      inputs.recover_npm != ''
-    # Same exclusive writer lock as the normal publish job: a recovery and a tag
-    # publish can never write registers at the same time, and an in-flight
-    # publication is never cancelled.
+      inputs.recover_npm == 'v0.5.1' &&
+      inputs.tag == '' &&
+      inputs.checkout_ref == '' &&
+      (inputs.dry_run != true)
     concurrency:
       group: publish-writer
       cancel-in-progress: false
+      queue: max
     environment: publisher
     permissions:
       attestations: read
@@ -492,24 +510,59 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      RELEASE_TAG: ${{ inputs.recover_npm }}
+      RELEASE_TAG: v0.5.1
+      RELEASE_COMMIT: 893c5feb934d98b0fae7dabca2fea61461c21cd9
     steps:
-      - name: checkout release tag
+      # The first checkout is the immutable workflow revision, so nothing is
+      # read from the tag before it has been verified.
+      - name: checkout workflow revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.recover_npm }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: read the reviewed recovery files from main
+      - name: validate the recovery request
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "ifiokjr/monosecret"
+          test "$GITHUB_REF" = "refs/heads/main"
+          test "${{ inputs.recover_npm }}" = "v0.5.1"
+          test -z "${{ inputs.tag }}"
+          test -z "${{ inputs.checkout_ref }}"
+          test "${{ inputs.dry_run }}" != "true"
+          manifest="scripts/release/npm-recovery-${RELEASE_TAG#v}.json"
+          test "$(jq -r .tag "$manifest")" = "$RELEASE_TAG"
+          test "$(jq -r .commit "$manifest")" = "$RELEASE_COMMIT"
+          # The literal tag source is verified against the remote before any
+          # tag-local file or action executes.
+          resolved="$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')"
+          if [ "$resolved" != "$RELEASE_COMMIT" ]; then
+            echo "::error::refs/tags/$RELEASE_TAG resolves to $resolved, expected $RELEASE_COMMIT" >&2
+            exit 1
+          fi
+          echo "validated $RELEASE_TAG at $RELEASE_COMMIT before any tag-local execution"
+        shell: bash
+      - name: stage the trusted recovery helpers
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/npm-recovery"
-          git fetch --no-tags --depth=1 origin main
-          for file in npm-recovery.mjs confirm-npm-toolchain.sh; do
-            git show "FETCH_HEAD:scripts/release/$file" > "$RUNNER_TEMP/npm-recovery/$file"
-          done
-          git show "FETCH_HEAD:scripts/release/npm-recovery-${RELEASE_TAG#v}.json" > "$RUNNER_TEMP/npm-recovery/manifest.json"
+          # Helper and manifest come from the immutable workflow revision, never
+          # from the tag tree and never from a moving FETCH_HEAD.
+          cp scripts/release/npm-recovery.mjs "$RUNNER_TEMP/npm-recovery/npm-recovery.mjs"
+          cp scripts/release/confirm-npm-toolchain.sh "$RUNNER_TEMP/npm-recovery/confirm-npm-toolchain.sh"
+          cp "scripts/release/npm-recovery-${RELEASE_TAG#v}.json" "$RUNNER_TEMP/npm-recovery/manifest.json"
           chmod +x "$RUNNER_TEMP/npm-recovery/confirm-npm-toolchain.sh"
+        shell: bash
+      - name: checkout verified release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: confirm the checked-out commit matches the pin
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
         shell: bash
       - name: setup
         uses: ./.github/actions/devenv
@@ -522,6 +575,11 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: confirm the publish toolchain supports trusted publishing
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/npm-recovery/confirm-npm-toolchain.sh"
+        shell: devenv shell -- bash -e {0}
       - name: validate the pinned release
         run: |
           set -euo pipefail
@@ -529,11 +587,6 @@ jobs:
             --manifest "$RUNNER_TEMP/npm-recovery/manifest.json" \
             --tag "$RELEASE_TAG" \
             --commit "$(git rev-parse HEAD)"
-        shell: devenv shell -- bash -e {0}
-      - name: confirm the publish toolchain supports trusted publishing
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/npm-recovery/confirm-npm-toolchain.sh"
         shell: devenv shell -- bash -e {0}
       - name: verify the draft release is untouched
         env:
@@ -560,10 +613,12 @@ jobs:
         run: |
           set -euo pipefail
           commit="$(jq -r '.commit' "$RUNNER_TEMP/npm-recovery/manifest.json")"
+          identity="https://github.com/ifiokjr/monosecret/.github/workflows/publish.yml@refs/tags/$RELEASE_TAG"
           for archive in "$RUNNER_TEMP"/release-assets/monosecret-*-"$RELEASE_TAG".tar.gz \
             "$RUNNER_TEMP"/release-assets/monosecret-*-"$RELEASE_TAG".zip; do
             [ -f "$archive" ] || continue
             gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" \
+              --cert-identity "$identity" \
               --source-ref "refs/tags/$RELEASE_TAG" \
               --source-digest "$commit" \
               --deny-self-hosted-runners > /dev/null
@@ -571,14 +626,15 @@ jobs:
           echo "attestations verified for every release archive"
         shell: devenv shell -- bash -e {0}
       - name: populate cli npm packages with release binaries
+        # No `build:dist`: the platform binaries are the verified archives, and
+        # the helper re-checks every packed byte against the reviewed SRI.
         run: |
           set -euo pipefail
-          build:dist
-          pnpm node scripts/npm/build-packages.js \
+          node scripts/npm/build-packages.js \
             --release-tag "$RELEASE_TAG" \
             --asset-tag "$RELEASE_TAG" \
             --assets-dir "$RUNNER_TEMP/release-assets"
-          pnpm node scripts/npm/populate-packages.js \
+          node scripts/npm/populate-packages.js \
             --packages-dir npm
         shell: devenv shell -- bash -e {0}
       - name: pack once and verify the reviewed bytes

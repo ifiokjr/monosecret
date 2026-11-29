@@ -49,7 +49,7 @@ function makeFixture() {
 }
 
 async function startRegistry() {
-  const state = { packages: new Map(), published: [] };
+  const state = { packages: new Map(), published: [], override: new Map() };
   const server = createServer((request, response) => {
     const url = new URL(request.url, "http://127.0.0.1");
     if (request.method === "POST" && url.pathname === "/__publish") {
@@ -68,6 +68,11 @@ async function startRegistry() {
       return;
     }
     const name = decodeURIComponent(url.pathname.slice(1));
+    const override = state.override.get(name);
+    if (override !== undefined) {
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(override));
+      return;
+    }
     const versions = state.packages.get(name);
     if (!versions) {
       response
@@ -78,9 +83,13 @@ async function startRegistry() {
     const sorted = [...versions.keys()].sort();
     response.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({
+        name,
         "dist-tags": { latest: sorted.at(-1) },
         versions: Object.fromEntries(
-          [...versions].map(([version, integrity]) => [version, { dist: { integrity } }]),
+          [...versions].map(([version, integrity]) => [
+            version,
+            { name, version, dist: { integrity } },
+          ]),
         ),
       }),
     );
@@ -187,6 +196,8 @@ test("publish skips matching packages and orders platforms before the launcher",
       `#!/usr/bin/env node
 const { readFileSync } = require("node:fs");
 const { createHash } = require("node:crypto");
+const fs = require("node:fs");
+if (process.env.NPM_RECOVERY_ARGV_LOG) fs.appendFileSync(process.env.NPM_RECOVERY_ARGV_LOG, process.argv.slice(2).join(" ") + String.fromCharCode(10));
 const payload = JSON.parse(readFileSync(process.argv[3], "utf8"));
 const integrity = "sha512-" + createHash("sha512").update(readFileSync(process.argv[3])).digest("base64");
 fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
@@ -212,6 +223,7 @@ fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
     writeFileSync(join(fixture.dir, "manifest.json"), JSON.stringify(manifest));
     writeFileSync(join(fixture.dir, "packed.json"), JSON.stringify(fixture.packages));
     seed(fixture, registry, ["@monosecret/skill"]);
+    const argvLog = join(fixture.dir, "argv.log");
     const result = await runHelper(
       [
         "publish",
@@ -223,6 +235,7 @@ fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
       {
         NPM_RECOVERY_REGISTRY: registry.url,
         NPM_RECOVERY_NPM: join(binDir, "npm"),
+        NPM_RECOVERY_ARGV_LOG: argvLog,
         NPM_RECOVERY_READBACK_ATTEMPTS: "2",
         NPM_RECOVERY_READBACK_DELAY_MS: "0",
       },
@@ -230,6 +243,9 @@ fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
     assert.equal(result.status, 0, result.stderr);
     assert.equal(registry.state.published.at(-1), "@monosecret/cli");
     assert.equal(registry.state.published.includes("@monosecret/skill"), false);
+    const argv = readFileSync(argvLog, "utf8");
+    assert.equal(argv.includes("--tag"), false, "publish must rely on npm's default latest tag");
+    assert.match(argv, /--provenance/);
     assert.match(result.stdout, /publish: 9 published, 1 skipped, 0 failed/);
   } finally {
     await registry.close();
@@ -247,6 +263,8 @@ test("publish treats a non-zero npm exit whose bytes landed as complete", async 
       `#!/usr/bin/env node
 const { readFileSync } = require("node:fs");
 const { createHash } = require("node:crypto");
+const fs = require("node:fs");
+if (process.env.NPM_RECOVERY_ARGV_LOG) fs.appendFileSync(process.env.NPM_RECOVERY_ARGV_LOG, process.argv.slice(2).join(" ") + String.fromCharCode(10));
 const payload = JSON.parse(readFileSync(process.argv[3], "utf8"));
 const integrity = "sha512-" + createHash("sha512").update(readFileSync(process.argv[3])).digest("base64");
 fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
@@ -287,6 +305,56 @@ fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
     );
     assert.equal(result.status, 0, result.stderr);
     assert.equal(registry.state.published.length, 10);
+  } finally {
+    await registry.close();
+  }
+});
+
+test("publish refuses a tarball replaced after packing", async () => {
+  const fixture = makeFixture();
+  const registry = await startRegistry();
+  try {
+    // Same length, different bytes: only the integrity check can catch this.
+    writeFileSync(fixture.packages[0].tarball, "x".repeat(fixture.packages[0].bytes));
+    const result = await runHelper(
+      [
+        "publish",
+        "--manifest",
+        join(fixture.dir, "manifest.json"),
+        "--packed",
+        join(fixture.dir, "packed.json"),
+      ],
+      {
+        NPM_RECOVERY_REGISTRY: registry.url,
+        NPM_RECOVERY_READBACK_ATTEMPTS: "1",
+        NPM_RECOVERY_READBACK_DELAY_MS: "0",
+      },
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no longer matches the reviewed integrity/);
+    assert.equal(registry.state.published.length, 0);
+  } finally {
+    await registry.close();
+  }
+});
+
+test("probe treats malformed or wrong-name metadata as uncertain", async () => {
+  const fixture = makeFixture();
+  const registry = await startRegistry();
+  try {
+    registry.state.override.set("@monosecret/skill", {});
+    let result = await runHelper(["probe", "--manifest", join(fixture.dir, "manifest.json")], {
+      NPM_RECOVERY_REGISTRY: registry.url,
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /ERROR @monosecret\/skill/);
+
+    registry.state.override.set("@monosecret/skill", { name: "somebody-else", versions: {} });
+    result = await runHelper(["probe", "--manifest", join(fixture.dir, "manifest.json")], {
+      NPM_RECOVERY_REGISTRY: registry.url,
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /ERROR @monosecret\/skill/);
   } finally {
     await registry.close();
   }

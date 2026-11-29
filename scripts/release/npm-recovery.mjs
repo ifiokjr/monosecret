@@ -140,6 +140,24 @@ async function fetchMetadata(name) {
   } catch (error) {
     return { state: "error", detail: `invalid JSON: ${error.message}` };
   }
+  // A 200 is not evidence unless it is this package's document. An empty or
+  // wrong-name body is uncertain state, never "absent": publishing on top of it
+  // could overwrite a different package's history or mask a proxy error.
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return { state: "error", detail: "metadata is not an object" };
+  }
+  if (body.name !== name) {
+    return {
+      state: "error",
+      detail: `metadata name ${JSON.stringify(body.name)} does not match ${name}`,
+    };
+  }
+  if (
+    body.versions !== undefined &&
+    (typeof body.versions !== "object" || body.versions === null)
+  ) {
+    return { state: "error", detail: "metadata versions is not an object" };
+  }
   return { state: "ok", body };
 }
 
@@ -147,6 +165,12 @@ function classify(metadata, entry, version) {
   if (metadata.state !== "ok") return metadata;
   const published = metadata.body?.versions?.[version];
   if (published) {
+    if (published.name !== entry.name || published.version !== version) {
+      return {
+        state: "conflicting",
+        detail: `version document identity ${JSON.stringify(published.name)}@${JSON.stringify(published.version)} does not match`,
+      };
+    }
     const integrity = published.dist?.integrity;
     if (integrity === entry.integrity) return { state: "matching", detail: "byte-identical" };
     return { state: "conflicting", detail: `registry integrity ${integrity ?? "missing"} differs` };
@@ -242,6 +266,16 @@ async function publish(manifest, packedPath) {
     if (item.integrity !== entry.integrity || item.bytes !== entry.bytes) {
       fail(`packed bytes for ${entry.name} do not match the reviewed manifest`);
     }
+    // Re-read the bytes the publish command will upload. packed.json is only a
+    // record; a tarball replaced after packing must stop the run before the
+    // first write.
+    const bytes = readFileSync(item.tarball);
+    if (bytes.byteLength !== entry.bytes) {
+      fail(`tarball for ${entry.name} is ${bytes.byteLength} bytes, expected ${entry.bytes}`);
+    }
+    if (sriOf(bytes) !== entry.integrity) {
+      fail(`tarball for ${entry.name} no longer matches the reviewed integrity`);
+    }
   }
 
   // Probe every package before the first write so a conflicting registry
@@ -253,21 +287,26 @@ async function publish(manifest, packedPath) {
 
   let published = 0;
   let skipped = 0;
-  for (const result of initial) {
-    const { entry } = result;
-    if (result.state === "matching") {
+  for (const entry of manifest.packages) {
+    // Re-probe immediately before the write: another writer may have published
+    // this version (skip) or moved the package (refuse) since the first probe.
+    const current = classify(await fetchMetadata(entry.name), entry, manifest.version);
+    if (current.state === "matching") {
       skipped += 1;
       continue;
     }
+    if (current.state !== "absent") {
+      fail(`${entry.name} changed state before publishing: ${current.state} (${current.detail})`);
+    }
     const item = byName.get(entry.name);
     console.log(`PUBLISH ${entry.name} ${manifest.version} ${item.tarball}`);
+    // No --tag: npm publishes to its default `latest` tag, and npm's own
+    // stale-version guard refuses to move latest backwards.
     const child = spawnSync(
       NPM,
       [
         "publish",
         item.tarball,
-        "--tag",
-        "latest",
         "--access",
         "public",
         "--provenance",

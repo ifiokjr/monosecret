@@ -572,7 +572,9 @@ in
     "lint:actionlint" = {
       exec = ''
         set -euo pipefail
-        actionlint .github/workflows/*.yml
+        # `concurrency.queue` is a documented GitHub feature that actionlint
+        # 1.7.9 does not know yet; keep the rest of the schema check strict.
+        actionlint -ignore 'unexpected key "queue"' .github/workflows/*.yml
       '';
       description = "Lint GitHub Actions workflow syntax with actionlint.";
       binary = "bash";
