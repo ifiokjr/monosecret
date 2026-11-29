@@ -290,6 +290,9 @@ jobs:
     concurrency:
       group: publish-writer
       cancel-in-progress: false
+      # Retain up to the documented maximum of pending writers instead of
+      # letting a newer queued publish displace an older one.
+      queue: max
     # A dry run stops here: release artifacts were built and validated, but
     # no registry publish happens and no release is published.
     if: >-
