@@ -12,7 +12,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # Draft release assets need push access to read; this job never writes.
+  contents: write
 
 jobs:
   repro:
