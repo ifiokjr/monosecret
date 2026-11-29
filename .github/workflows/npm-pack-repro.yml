@@ -88,6 +88,23 @@ jobs:
             if [ -f "$dir/bin/monosecret" ]; then
               staged="$(sha256sum "$dir/bin/monosecret" | awk '{print $1}')"
             fi
-            echo "REPRO pkg=$(basename "$dir") sri=$sri payload=$payload size=$size binary=$binary staged=$staged"
+            base="$(basename "$dir")"
+            expected_sri="$(jq -r --arg d "$base" '.packages[] | select(.directory | endswith($d)) | .integrity' scripts/release/npm-recovery-0.5.1.json)"
+            expected_payload="$(jq -r --arg d "$base" '.packages[] | select(.directory | endswith($d)) | .payloadSha256' scripts/release/npm-recovery-0.5.1.json)"
+            expected_bytes="$(jq -r --arg d "$base" '.packages[] | select(.directory | endswith($d)) | .bytes' scripts/release/npm-recovery-0.5.1.json)"
+            if [ "$payload" != "$expected_payload" ]; then
+              echo "::error::$base payload $payload != pinned $expected_payload" >&2
+              exit 1
+            fi
+            if [ "$sri" != "$expected_sri" ]; then
+              echo "::error::$base SRI $sri != pinned $expected_sri" >&2
+              exit 1
+            fi
+            if [ "$size" != "$expected_bytes" ]; then
+              echo "::error::$base size $size != pinned $expected_bytes" >&2
+              exit 1
+            fi
+            echo "MATCH $base payload+sri+bytes"
+            echo "REPRO pkg=$base sri=$sri payload=$payload size=$size binary=$binary staged=$staged"
           done
         shell: devenv shell -- bash -e {0}
