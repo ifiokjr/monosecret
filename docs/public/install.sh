@@ -75,83 +75,83 @@ need_cmd() {
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
-		--version)
-			[ "$#" -ge 2 ] || die "--version requires a value"
-			VERSION="$2"
-			shift 2
-			;;
-		--install-dir)
-			[ "$#" -ge 2 ] || die "--install-dir requires a value"
-			INSTALL_DIR="$2"
-			shift 2
-			;;
-		--with-op)
-			WITH_OP="yes"
-			shift
-			;;
-		--no-op)
-			WITH_OP="no"
-			shift
-			;;
-		--op-version)
-			[ "$#" -ge 2 ] || die "--op-version requires a value"
-			OP_VERSION="$2"
-			shift 2
-			;;
-		--op-sha256)
-			[ "$#" -ge 2 ] || die "--op-sha256 requires a value"
-			OP_SHA256="$2"
-			shift 2
-			;;
-		--allow-unverified)
-			ALLOW_UNVERIFIED="true"
-			shift
-			;;
-		--cloud)
-			[ "$#" -ge 2 ] || die "--cloud requires a value"
-			CLOUD_ENV="$2"
-			shift 2
-			;;
-		--provider)
-			[ "$#" -ge 2 ] || die "--provider requires a value"
-			PROVIDER="$2"
-			shift 2
-			;;
-		--vault)
-			[ "$#" -ge 2 ] || die "--vault requires a value"
-			VAULT="$2"
-			shift 2
-			;;
-		--profile)
-			[ "$#" -ge 2 ] || die "--profile requires a value"
-			PROFILE="$2"
-			shift 2
-			;;
-		--audit-url)
-			[ "$#" -ge 2 ] || die "--audit-url requires a value"
-			AUDIT_URL="$2"
-			shift 2
-			;;
-		--audit-fail-closed)
-			AUDIT_FAIL_CLOSED="true"
-			shift
-			;;
-		--agent-access | --agent-policy)
-			[ "$#" -ge 2 ] || die "$1 requires a value"
-			AGENT_ACCESS="$2"
-			shift 2
-			;;
-		--verify-attestation)
-			VERIFY_ATTESTATION="true"
-			shift
-			;;
-		-h | --help)
-			usage
-			exit 0
-			;;
-		*)
-			die "unknown option: $1 (run with --help for usage)"
-			;;
+	--version)
+		[ "$#" -ge 2 ] || die "--version requires a value"
+		VERSION="$2"
+		shift 2
+		;;
+	--install-dir)
+		[ "$#" -ge 2 ] || die "--install-dir requires a value"
+		INSTALL_DIR="$2"
+		shift 2
+		;;
+	--with-op)
+		WITH_OP="yes"
+		shift
+		;;
+	--no-op)
+		WITH_OP="no"
+		shift
+		;;
+	--op-version)
+		[ "$#" -ge 2 ] || die "--op-version requires a value"
+		OP_VERSION="$2"
+		shift 2
+		;;
+	--op-sha256)
+		[ "$#" -ge 2 ] || die "--op-sha256 requires a value"
+		OP_SHA256="$2"
+		shift 2
+		;;
+	--allow-unverified)
+		ALLOW_UNVERIFIED="true"
+		shift
+		;;
+	--cloud)
+		[ "$#" -ge 2 ] || die "--cloud requires a value"
+		CLOUD_ENV="$2"
+		shift 2
+		;;
+	--provider)
+		[ "$#" -ge 2 ] || die "--provider requires a value"
+		PROVIDER="$2"
+		shift 2
+		;;
+	--vault)
+		[ "$#" -ge 2 ] || die "--vault requires a value"
+		VAULT="$2"
+		shift 2
+		;;
+	--profile)
+		[ "$#" -ge 2 ] || die "--profile requires a value"
+		PROFILE="$2"
+		shift 2
+		;;
+	--audit-url)
+		[ "$#" -ge 2 ] || die "--audit-url requires a value"
+		AUDIT_URL="$2"
+		shift 2
+		;;
+	--audit-fail-closed)
+		AUDIT_FAIL_CLOSED="true"
+		shift
+		;;
+	--agent-access | --agent-policy)
+		[ "$#" -ge 2 ] || die "$1 requires a value"
+		AGENT_ACCESS="$2"
+		shift 2
+		;;
+	--verify-attestation)
+		VERIFY_ATTESTATION="true"
+		shift
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		die "unknown option: $1 (run with --help for usage)"
+		;;
 	esac
 done
 
@@ -164,44 +164,44 @@ detect_target() {
 	arch="$(uname -m)"
 
 	case "$os" in
-		Linux)
-			case "$arch" in
-				x86_64 | amd64)
-					# Prefer static musl builds on Linux for maximum container portability.
-					printf '%s' "x86_64-unknown-linux-musl"
-					;;
-				aarch64 | arm64)
-					printf '%s' "aarch64-unknown-linux-musl"
-					;;
-				*)
-					die "unsupported Linux architecture: $arch"
-					;;
-			esac
+	Linux)
+		case "$arch" in
+		x86_64 | amd64)
+			# Prefer static musl builds on Linux for maximum container portability.
+			printf '%s' "x86_64-unknown-linux-musl"
 			;;
-		Darwin)
-			case "$arch" in
-				x86_64)
-					printf '%s' "x86_64-apple-darwin"
-					;;
-				arm64 | aarch64)
-					printf '%s' "aarch64-apple-darwin"
-					;;
-				*)
-					die "unsupported macOS architecture: $arch"
-					;;
-			esac
+		aarch64 | arm64)
+			printf '%s' "aarch64-unknown-linux-musl"
 			;;
 		*)
-			die "unsupported OS: $os (use npm install -g @monosecret/cli or winget on Windows)"
+			die "unsupported Linux architecture: $arch"
 			;;
+		esac
+		;;
+	Darwin)
+		case "$arch" in
+		x86_64)
+			printf '%s' "x86_64-apple-darwin"
+			;;
+		arm64 | aarch64)
+			printf '%s' "aarch64-apple-darwin"
+			;;
+		*)
+			die "unsupported macOS architecture: $arch"
+			;;
+		esac
+		;;
+	*)
+		die "unsupported OS: $os (use npm install -g @monosecret/cli or winget on Windows)"
+		;;
 	esac
 }
 
 resolve_release_tag() {
 	if [ "$VERSION" != "latest" ]; then
 		case "$VERSION" in
-			v*) printf '%s' "$VERSION" ;;
-			*) printf 'v%s' "$VERSION" ;;
+		v*) printf '%s' "$VERSION" ;;
+		*) printf 'v%s' "$VERSION" ;;
 		esac
 		return
 	fi
@@ -317,10 +317,10 @@ elif [ "$SHOULD_INSTALL_OP" = "true" ]; then
 fi
 
 case ":${PATH}:" in
-	*":${INSTALL_DIR}:"*) ;;
-	*)
-		log "Note: add ${INSTALL_DIR} to PATH (e.g. export PATH=\"${INSTALL_DIR}:\$PATH\")."
-		;;
+*":${INSTALL_DIR}:"*) ;;
+*)
+	log "Note: add ${INSTALL_DIR} to PATH (e.g. export PATH=\"${INSTALL_DIR}:\$PATH\")."
+	;;
 esac
 
 log "Done! Run 'monosecret cloud doctor' to verify readiness."

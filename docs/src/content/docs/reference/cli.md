@@ -1418,23 +1418,23 @@ See [Cloud Agent Environments](/guides/cloud-agents/) for full recipes.
 
 ## Environment Variables
 
-| Variable                           | Description                                                                        |
-| ---------------------------------- | ---------------------------------------------------------------------------------- |
-| `MONOSECRET_PROFILE`               | Default profile to use                                                             |
-| `MONOSECRET_PROVIDER`              | Default provider to use                                                            |
-| `MONOSECRET_FILE`                  | Path to `monosecret.toml` (same as `--file`)                                       |
-| `MONOSECRET_REASON`                | Reason for accessing secrets (same as `--reason`)                                  |
-| `MONOSECRET_CLOUD_ENV`             | Explicit cloud environment label recorded in audit logs                            |
-| `MONOSECRET_AGENT_POLICY`          | Floor for agent access policy (`run_only` or `allow`; strictest wins)              |
-| `MONOSECRET_AUDIT_URL`             | Remote `https://` (or loopback `http://`) webhook URL for audit events             |
-| `MONOSECRET_AUDIT_TOKEN`           | Optional Bearer token sent to `MONOSECRET_AUDIT_URL`                               |
-| `MONOSECRET_AUDIT_HMAC_SECRET`     | Optional HMAC-SHA256 signing key (`X-Monosecret-Signature-256`)                    |
-| `MONOSECRET_AUDIT_FAIL_CLOSED`     | Set to `true` to block secret execution if remote audit delivery fails             |
-| `MONOSECRET_AUTO_INSTALL_PROVIDERS`| Set to `1`/`true` to install missing managed provider CLIs (`op`) on demand        |
-| `MONOSECRET_OP_VERSION`            | Pin version for `monosecret cloud install-op`                                      |
-| `MONOSECRET_OP_SHA256`             | Expected SHA-256 hex digest for `monosecret cloud install-op`                      |
-| `MONOSECRET_OP_DOWNLOAD_BASE_URL`  | Mirror base URL for `op` archives (requires `--sha256` unless `--allow-unverified`)|
-| `MONOSECRET_MANAGED_BIN_DIR`       | Override managed provider binary directory (default `~/.local/share/monosecret/bin`)|
+| Variable                            | Description                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| `MONOSECRET_PROFILE`                | Default profile to use                                                               |
+| `MONOSECRET_PROVIDER`               | Default provider to use                                                              |
+| `MONOSECRET_FILE`                   | Path to `monosecret.toml` (same as `--file`)                                         |
+| `MONOSECRET_REASON`                 | Reason for accessing secrets (same as `--reason`)                                    |
+| `MONOSECRET_CLOUD_ENV`              | Explicit cloud environment label recorded in audit logs                              |
+| `MONOSECRET_AGENT_POLICY`           | Floor for agent access policy (`run_only` or `allow`; strictest wins)                |
+| `MONOSECRET_AUDIT_URL`              | Remote `https://` (or loopback `http://`) webhook URL for audit events               |
+| `MONOSECRET_AUDIT_TOKEN`            | Optional Bearer token sent to `MONOSECRET_AUDIT_URL`                                 |
+| `MONOSECRET_AUDIT_HMAC_SECRET`      | Optional HMAC-SHA256 signing key (`X-Monosecret-Signature-256`)                      |
+| `MONOSECRET_AUDIT_FAIL_CLOSED`      | Set to `true` to block secret execution if remote audit delivery fails               |
+| `MONOSECRET_AUTO_INSTALL_PROVIDERS` | Set to `1`/`true` to install missing managed provider CLIs (`op`) on demand          |
+| `MONOSECRET_OP_VERSION`             | Pin version for `monosecret cloud install-op`                                        |
+| `MONOSECRET_OP_SHA256`              | Expected SHA-256 hex digest for `monosecret cloud install-op`                        |
+| `MONOSECRET_OP_DOWNLOAD_BASE_URL`   | Mirror base URL for `op` archives (requires `--sha256` unless `--allow-unverified`)  |
+| `MONOSECRET_MANAGED_BIN_DIR`        | Override managed provider binary directory (default `~/.local/share/monosecret/bin`) |
 
 ## Quick Start Workflow
 

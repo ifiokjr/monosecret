@@ -17,13 +17,13 @@ A standalone Rust audit receiver for Monosecret's remote audit webhook (`[audit.
 
 ## Endpoints
 
-| Method & Path | Auth | Purpose |
-| --- | --- | --- |
-| `POST /v1/events` | `Authorization: Bearer <token>` + optional `X-Monosecret-Signature-256` | Ingest Monosecret `AuditEvent` JSON (128 KiB limit, value-free validation, idempotent by `event_id`) |
-| `GET /v1/events` | `Authorization: Bearer <token>` | Query stored events (`cloud_env`, `project`, `action`, `outcome`, `limit`) |
-| `POST /api/list_audit_events` | `Authorization: Bearer <token>` (`leptoskit_rpc`) | Typed RPC query matching `list_audit_events` for LeptosKit frontends & generated clients |
-| `GET /healthz` | Public | Process liveness probe (`200 ok`) |
-| `GET /readyz` | Public | Readiness probe (`200` once migrations pass; `503` during graceful shutdown) |
+| Method & Path                 | Auth                                                                   | Purpose                                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `POST /v1/events`             | `Authorization: Bearer <token>` + optional `X-Monosecret-Signature-256` | Ingest Monosecret `AuditEvent` JSON (128 KiB limit, value-free validation, idempotent by `event_id`) |
+| `GET /v1/events`              | `Authorization: Bearer <token>`                                        | Query stored events (`cloud_env`, `project`, `action`, `outcome`, `limit`)                           |
+| `POST /api/list_audit_events` | `Authorization: Bearer <token>` (`leptoskit_rpc`)                      | Typed RPC query matching `list_audit_events` for LeptosKit frontends & generated clients             |
+| `GET /healthz`                | Public                                                                 | Process liveness probe (`200 ok`)                                                                    |
+| `GET /readyz`                 | Public                                                                 | Readiness probe (`200` once migrations pass; `503` during graceful shutdown)                         |
 
 > **Authentication on `/api/*`**: Every `leptoskit_rpc` route is protected by constant-time `Authorization: Bearer <token>` verification (`AUDIT_INGEST_TOKEN`) via both an Axum middleware layer and a custom `leptoskit_rpc::server::Identify` implementation (`BearerTokenIdentify`), returning `401 Unauthorized` when credentials are missing or invalid. For user-scoped sessions, swap in `leptoskit_auth` or a dedicated `Identify` provider.
 

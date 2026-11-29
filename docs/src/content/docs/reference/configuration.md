@@ -63,12 +63,12 @@ require_reason = "agents" # When to require a reason for secret access (optional
 agent_access = "run_only" # Restrict coding agents to `monosecret run` (optional)
 ```
 
-| Field            | Type                      | Required | Description                                                                                                                          |
-| ---------------- | ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`           | string                    | Yes      | Project identifier                                                                                                                   |
-| `revision`       | string                    | Yes      | Format version (must be "1.0")                                                                                                       |
-| `extends`        | array[string]             | No       | Paths to parent configuration files                                                                                                  |
-| `require_reason` | `"agents"` \| boolean     | No       | When secret access must supply a reason (via `--reason`, `MONOSECRET_REASON`, or the SDK's `with_reason()`). Defaults to `"agents"`. |
+| Field            | Type                      | Required | Description                                                                                                                                                    |
+| ---------------- | ------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`           | string                    | Yes      | Project identifier                                                                                                                                             |
+| `revision`       | string                    | Yes      | Format version (must be "1.0")                                                                                                                                 |
+| `extends`        | array[string]             | No       | Paths to parent configuration files                                                                                                                            |
+| `require_reason` | `"agents"` \| boolean     | No       | When secret access must supply a reason (via `--reason`, `MONOSECRET_REASON`, or the SDK's `with_reason()`). Defaults to `"agents"`.                          |
 | `agent_access`   | `"allow"` \| `"run_only"` | No       | When `"run_only"`, blocks `get`, `export`, `env`, `serve`, and programmatic SDK reads in agent/cloud sessions so secrets are injected only via `monosecret run`. |
 
 The `1.0` revision is backward compatible: newer Monosecret versions continue
@@ -533,13 +533,13 @@ groups = ["publish"]
 command = ["npm", "publish", "--access", "public"]
 ```
 
-| Field         | Type          | Required | Description                                                                                                                |
-| ------------- | ------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `description` | string        | Yes      | Non-empty human- and agent-readable description of what the action does                                                    |
-| `profile`     | string        | No       | Profile selected when running `monosecret run --action <name>` (must match a declared profile)                             |
-| `scope`       | string        | No       | Scope applied when running `monosecret run --action <name>` (must match a declared `[scopes.<name>]`)                      |
-| `groups`      | array[string] | No       | Filter groups included when running `monosecret run --action <name>` (must match `[groups]`)                               |
-| `command`     | array[string] | No       | Non-empty argv vector executed directly (without shell interpolation) when `monosecret run --action` omits `-- <COMMAND>`  |
+| Field         | Type          | Required | Description                                                                                                               |
+| ------------- | ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `description` | string        | Yes      | Non-empty human- and agent-readable description of what the action does                                                   |
+| `profile`     | string        | No       | Profile selected when running `monosecret run --action <name>` (must match a declared profile)                            |
+| `scope`       | string        | No       | Scope applied when running `monosecret run --action <name>` (must match a declared `[scopes.<name>]`)                     |
+| `groups`      | array[string] | No       | Filter groups included when running `monosecret run --action <name>` (must match `[groups]`)                              |
+| `command`     | array[string] | No       | Non-empty argv vector executed directly (without shell interpolation) when `monosecret run --action` omits `-- <COMMAND>` |
 
 When `command = [...]` is set and `agent_access = "run_only"` is active in an
 agent or cloud session, overriding the pinned command with trailing `-- <other-cmd>`

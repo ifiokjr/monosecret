@@ -24,7 +24,7 @@ When running inside a cloud coding environment (Claude Code Cloud, Antigravity, 
 
 3. **Always inject secrets via `monosecret run` — never read raw values into context:**
    - Do **not** run `monosecret get`, `monosecret export`, `monosecret env`, or `monosecret serve`, or call programmatic `resolve*`/`load_typed`/`validate` APIs to read raw values into model context. Under `agent_access = "run_only"`, all of those raw-access surfaces are blocked and audited.
-   - Always supply a clear, specific `--reason` explaining *why* the action needs the secret.
+   - Always supply a clear, specific `--reason` explaining _why_ the action needs the secret.
    - If `[actions.<name>]` declares a pinned `command = [...]` argv array, run it directly **without** overriding `-- <cmd>` (overriding a pinned `action.command` is blocked and audited under `run_only`):
      ```bash
      # Execute the pinned command declared in [actions.npm-publish]:

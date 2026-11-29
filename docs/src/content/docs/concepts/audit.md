@@ -209,4 +209,3 @@ or `[cloud].environment`), every audit event also records `actor.cloud_env`,
 [Cloud Agent Environments](/guides/cloud-agents/) for full setup recipes and the
 `leptoskit`-based audit receiver in
 [`examples/audit-receiver/`](https://github.com/ifiokjr/monosecret/tree/main/examples/audit-receiver).
-
