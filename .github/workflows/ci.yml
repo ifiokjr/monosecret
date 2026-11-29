@@ -358,6 +358,9 @@ jobs:
       - name: release verifier fixture tests
         run: bash tests/verify-published-packages.sh
         shell: devenv shell -- bash -e {0}
+      - name: npm recovery fixture tests
+        run: node --test tests/release/npm-recovery.test.mjs
+        shell: devenv shell -- bash -e {0}
       - name: native SDK non-publishing package checks
         run: package:sdks:check
         shell: devenv shell -- bash -e {0}

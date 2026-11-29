@@ -1,0 +1,67 @@
+{
+  "tag": "v0.5.1",
+  "commit": "893c5feb934d98b0fae7dabca2fea61461c21cd9",
+  "version": "0.5.1",
+  "packages": [
+    {
+      "name": "@monosecret/cli-darwin-arm64",
+      "directory": "npm/monosecret__cli-darwin-arm64",
+      "integrity": "sha512-Fcqj8nzTb5sf1gbejsEtIKL5e3sk/6+S+PMQFiK6RUVaAHKmLZ+nT+cjlRu3xp4FHxyxjdFlgNDtqnV8cwPaNA==",
+      "bytes": 18775025
+    },
+    {
+      "name": "@monosecret/cli-darwin-x64",
+      "directory": "npm/monosecret__cli-darwin-x64",
+      "integrity": "sha512-FsZFDHtst37KdkKfSvbPQgHKdgSh9WTkXji1v3xgID+5u7DfUwCPpRyVhr/cHwrP+7sQ3p1TFtaFuay26o4Bow==",
+      "bytes": 19621877
+    },
+    {
+      "name": "@monosecret/cli-linux-arm64-gnu",
+      "directory": "npm/monosecret__cli-linux-arm64-gnu",
+      "integrity": "sha512-0s2kKa6vm0eYdOdLXlQ6WNFxY9sund6WWYiM54rhh1dLdcHGNOjsgZ7CPBczfJlqUgooddcYWpZa8zlvDFprhg==",
+      "bytes": 22669072
+    },
+    {
+      "name": "@monosecret/cli-linux-arm64-musl",
+      "directory": "npm/monosecret__cli-linux-arm64-musl",
+      "integrity": "sha512-tjwspOPHWQ3PorCN0PN4YW98eMAYfhLb+qTTkualB9A+vF+RmctLBlbOWrUYHIhLOMkx+hSMyCbfsFcy9jieQQ==",
+      "bytes": 22512477
+    },
+    {
+      "name": "@monosecret/cli-linux-x64-gnu",
+      "directory": "npm/monosecret__cli-linux-x64-gnu",
+      "integrity": "sha512-l9cgA8Hq6am0Yfq2ZYyEc0OFOE9gpR6gn9P0K5f3kjLJ9M9yomxkFSjB62qF+Oe6yoEH3L5HcbT34e/RT92PzQ==",
+      "bytes": 22444339
+    },
+    {
+      "name": "@monosecret/cli-linux-x64-musl",
+      "directory": "npm/monosecret__cli-linux-x64-musl",
+      "integrity": "sha512-bbAF6gYSDc6mrd5T0WT7iPzEtFggiL1z8q/x3vUYg1c3wlZBdRRXoZXX9FURfm98cz/ma1noojvlxZMCWQj13Q==",
+      "bytes": 23331736
+    },
+    {
+      "name": "@monosecret/cli-win32-arm64-msvc",
+      "directory": "npm/monosecret__cli-win32-arm64-msvc",
+      "integrity": "sha512-8SgR4WmXOH5jm/QsOL5l2AMwb3tkuyWOQsssHE20ysQGOKp7Rc/hjHt+kq1ubFwC6DAgCFBMHwS7t5oIwrhT7Q==",
+      "bytes": 16252014
+    },
+    {
+      "name": "@monosecret/cli-win32-x64-msvc",
+      "directory": "npm/monosecret__cli-win32-x64-msvc",
+      "integrity": "sha512-6zr1b/gKpcFY4ldG9Mui2qo7nX/BrEm+PDRlB27KhKKsu8iZhrJI9a9acID2dUz3gafAoUFPjBjRWodhsfBbpQ==",
+      "bytes": 17566026
+    },
+    {
+      "name": "@monosecret/skill",
+      "directory": "npm/monosecret__skill",
+      "integrity": "sha512-v4eqdKoCz7M+Bv55MbPkgmF4T6uYifsMEE6fzz/2BAKR9tqrH1A1kZECge2PD1fEbevHfXZHyKHaiPPaAIv+mQ==",
+      "bytes": 7342
+    },
+    {
+      "name": "@monosecret/cli",
+      "directory": "npm/monosecret__cli",
+      "integrity": "sha512-fAbdHfB/a4/JCZo5S5udH9S272yi0g7URXD5f9U/b/xdIClz8nYt8tPaLa6QcLuE/mJw2NktuOOyt4oEquVSIQ==",
+      "bytes": 5812
+    }
+  ]
+}
