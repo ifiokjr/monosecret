@@ -164,6 +164,13 @@ test("probe rejects a newer version (overtaken latest)", async () => {
     assert.equal(result.status, 1);
     assert.match(result.stdout, /OVERTAKEN @monosecret\/skill/);
     assert.match(result.stderr, /not safe to publish/);
+
+    // Two repository-controlled publishes must leave the newer publication as
+    // latest. The recovery refuses before writing, so the final state still
+    // points at 0.6.0 and no write was attempted.
+    const metadata = await (await fetch(`${registry.url}/@monosecret%2fskill`)).json();
+    assert.equal(metadata["dist-tags"].latest, "0.6.0");
+    assert.equal(registry.state.published.length, 0);
   } finally {
     await registry.close();
   }
