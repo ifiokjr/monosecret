@@ -67,6 +67,7 @@ and how to turn it off.
 | `action`              | The operation: `get`, `set`, `check`, `run`, `import`, `export`, `cache_clear` / `cache_refresh` (0.3+), or `delete` (0.3+)                                                                                                          |
 | `project` / `profile` | The project and profile in effect                                                                                                                                                                                                    |
 | `scope`               | The named scope for a scoped `check`, `run`, or `export`; omitted otherwise (Monosecret 0.3+)                                                                                                                                        |
+| `declared_action`     | The `[actions.<name>]` entry executed via `monosecret run --action`; omitted otherwise (Monosecret 0.5+)                                                                                                                             |
 | `key`                 | The secret name for single-secret actions (`get`/`set`, and `delete` in 0.3+); never its value                                                                                                                                       |
 | `keys`                | The set of secret names for bulk actions (`check`/`run`/`import`/`export`)                                                                                                                                                           |
 | `command`             | For `run`, the executed program (argv[0] only — never its arguments, which may contain secrets)                                                                                                                                      |
@@ -78,7 +79,8 @@ and how to turn it off.
 | `reason`              | The reason supplied via `--reason` / `MONOSECRET_REASON` / the SDK, if any                                                                                                                                                           |
 | `caller`              | Caller-asserted software integration context: `name`, and optional `version`, `operation`, and non-secret `resource` (Monosecret 0.3+)                                                                                               |
 | `purpose`             | Structured resolver-client attribution (`consumer`, `operation`, and optional `host`/`path`); present only for resolver resolution in Monosecret 0.4.0+. It is audit context, never identity or authorization input.                 |
-| `actor`               | The OS user, the detected coding agent (if any), and whether this is an agent session                                                                                                                                                |
+| `actor`               | The OS user, the detected coding agent (if any), optional `cloud_env`, and whether this is an agent session                                                                                                                          |
+| `environment`         | Non-secret cloud context (`cloud_env`, `hostname`, credential-stripped `repo`, `branch`) attached in cloud agent sessions (Monosecret 0.5+)                                                                                          |
 
 This pairs naturally with the [`require_reason`](/reference/configuration/#requiring-a-reason-for-secret-access)
 policy: when that policy applies, Monosecret requires the caller to state _why_
@@ -165,3 +167,46 @@ To turn it off:
 [audit]
 enabled = false
 ```
+
+## Remote audit persistence (cloud environments)
+
+In ephemeral cloud coding environments (Claude Code Cloud, Antigravity, Cursor
+Cloud, OpenAI Codex Cloud), the local `~/.local/state/monosecret/audit.log`
+disappears when the sandbox stops. Configure a remote HTTPS webhook sink under
+`[audit.remote]` or via environment variables to persist every value-free,
+hash-chained audit event off-VM:
+
+<!-- monosecret-test: global -->
+
+```toml title="~/.config/monosecret/config.toml"
+[audit]
+enabled = true
+
+[audit.remote]
+url = "https://audit.example.com/v1/events"
+token_env = "MONOSECRET_AUDIT_TOKEN"
+hmac_secret_env = "MONOSECRET_AUDIT_HMAC_SECRET"
+timeout_ms = 3000
+fail_closed = false
+```
+
+Or configure purely through environment variables without editing config files:
+
+- `MONOSECRET_AUDIT_URL`: target `https://` endpoint receiving `POST` requests with `Content-Type: application/json` (`http://` is permitted only for loopback `localhost` / `127.0.0.1` / `[::1]`)
+- `MONOSECRET_AUDIT_TOKEN`: optional Bearer token sent in `Authorization: Bearer <token>`
+- `MONOSECRET_AUDIT_HMAC_SECRET`: optional HMAC-SHA256 signing key emitted in `X-Monosecret-Signature-256: sha256=<lowercase-hex>`
+- `MONOSECRET_AUDIT_FAIL_CLOSED`: set to `true` to refuse secret injection if the remote endpoint does not acknowledge the event
+
+Remote audit configuration is **monotonic**: once `[audit.remote].url` is
+configured in `~/.config/monosecret/config.toml`, ambient `MONOSECRET_AUDIT_URL`
+cannot divert it, and `fail_closed = true` cannot be weakened by environment
+variables.
+
+When running in a detected or configured cloud environment (`MONOSECRET_CLOUD_ENV`
+or `[cloud].environment`), every audit event also records `actor.cloud_env`,
+`declared_action` (when run with `--action`), and an `environment` block
+(`cloud_env`, `hostname`, credential-stripped `repo`, `branch`). See
+[Cloud Agent Environments](/guides/cloud-agents/) for full setup recipes and the
+`leptoskit`-based audit receiver in
+[`examples/audit-receiver/`](https://github.com/ifiokjr/monosecret/tree/main/examples/audit-receiver).
+

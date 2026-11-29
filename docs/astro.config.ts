@@ -563,9 +563,14 @@ Values can be resolved from: keyring (default), KeePass KDBX (0.3+), dotenv file
           ],
         },
         {
-          label: "CI",
+          label: "CI & Cloud",
           items: [
             { label: "Setup Guide", slug: "guides/ci" },
+            {
+              label: "Cloud Agent Environments",
+              slug: "guides/cloud-agents",
+              badge: { text: "0.5+", variant: "note" },
+            },
             { label: "GitHub Actions", slug: "ci/github-actions" },
           ],
         },

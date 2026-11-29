@@ -31,6 +31,8 @@ use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
+#[cfg(feature = "http-client")]
+use std::sync::OnceLock;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
@@ -41,7 +43,13 @@ use sha2::Digest as _;
 use sha2::Sha256;
 
 use crate::CallerContext;
+use crate::MonosecretError;
+use crate::Result;
+use crate::cloud::CloudAuditContext;
+use crate::cloud::effective_cloud_env;
+use crate::cloud::validate_remote_endpoint_url;
 use crate::config::AuditConfig;
+use crate::config::RemoteAuditConfig;
 use crate::secrets::detect_agent_id;
 use crate::secrets::running_as_agent;
 
@@ -105,26 +113,30 @@ struct Actor {
 	/// Detected coding-agent id (e.g. `claude-code`), if any.
 	#[serde(skip_serializing_if = "Option::is_none")]
 	agent: Option<&'static str>,
+	/// Detected or configured cloud coding environment (e.g. `antigravity`,
+	/// `claude-cloud`, `cursor-cloud`, `codex-cloud`), if any.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	cloud_env: Option<String>,
 	/// Whether monosecret considers this an agent session.
 	is_agent: bool,
 }
 
 impl Actor {
-	fn current() -> Self {
+	fn current(cloud_env: Option<String>) -> Self {
 		// Detect the specific coding agent once; reuse the result for `is_agent`
-		// instead of re-scanning the environment. A recognized agent always
-		// implies an agent session, so only fall back to the broader
-		// `running_as_agent()` probe (env opt-in + heuristics) when none was named.
-		// Both helpers route through a UTF-8 env snapshot so a non-UTF-8 variable
-		// cannot panic the process (env vars are arbitrary bytes on Unix).
+		// instead of re-scanning the environment. A recognized agent or active
+		// cloud environment always implies an agent session, so only fall back
+		// to the broader `running_as_agent()` probe when neither is active.
 		let agent = detect_agent_id();
 		let is_recognized_agent = agent.is_some();
+		let in_cloud_env = cloud_env.is_some();
 		Actor {
 			user: std::env::var("USER")
 				.or_else(|_| std::env::var("USERNAME"))
 				.ok(),
 			agent,
-			is_agent: is_recognized_agent || running_as_agent(),
+			cloud_env,
+			is_agent: in_cloud_env || is_recognized_agent || running_as_agent(),
 		}
 	}
 }
@@ -135,6 +147,8 @@ pub(crate) struct AuditContext<'a> {
 	pub profile: &'a str,
 	/// The active named scope for scope-aware bulk actions.
 	pub scope: Option<&'a str>,
+	/// The declared `[actions.<name>]` invoked by `monosecret run --action`, if any.
+	pub declared_action: Option<&'a str>,
 	/// The single secret involved (`get`/`set`/`delete`).
 	pub key: Option<&'a str>,
 	/// The set of secrets involved in a bulk action
@@ -189,6 +203,9 @@ struct AuditEvent<'a> {
 	/// Active named scope for `check`, `run`, and `export` (Monosecret 0.17+).
 	#[serde(skip_serializing_if = "Option::is_none")]
 	scope: Option<&'a str>,
+	/// Declared `[actions.<name>]` name when invoked via `monosecret run --action`.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	declared_action: Option<&'a str>,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	key: Option<&'a str>,
 	/// The set of secrets for a bulk action; omitted for single-key actions.
@@ -219,6 +236,9 @@ struct AuditEvent<'a> {
 	#[serde(skip_serializing_if = "Option::is_none")]
 	purpose: Option<AuditPurpose<'a>>,
 	actor: &'a Actor,
+	/// Non-secret cloud execution context (`cloud_env`, `hostname`, `repo`, `branch`).
+	#[serde(skip_serializing_if = "Option::is_none")]
+	environment: Option<&'a CloudAuditContext>,
 	/// monosecret version that produced the event.
 	version: &'static str,
 	/// Digest of the previous chained entry, or null for the first entry of a
@@ -241,6 +261,140 @@ pub(crate) enum AuditWrite {
 	Written,
 	Restarted(String),
 	Failed { restarted: bool },
+}
+
+/// No-op local sink used when only a remote audit webhook is active (for
+/// example, on an ephemeral cloud sandbox with a read-only home directory).
+struct NullSink;
+
+impl AuditSink for NullSink {
+	fn write_line(&self, _line: &str) -> AuditWrite {
+		AuditWrite::Written
+	}
+}
+
+/// Computes the `X-Monosecret-Signature-256` HMAC-SHA256 header value
+/// (`sha256=<lowercase-hex>`) over the exact JSON audit payload bytes.
+#[cfg(any(test, feature = "http-client"))]
+pub(crate) fn sign_audit_payload(secret: &[u8], payload: &[u8]) -> String {
+	let key = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, secret);
+	let tag = aws_lc_rs::hmac::sign(&key, payload);
+	format!("sha256={}", HEXLOWER.encode(tag.as_ref()))
+}
+
+/// Remote HTTP webhook sink that forwards value-free JSON audit events off
+/// ephemeral cloud VMs.
+struct RemoteAuditSink {
+	config: RemoteAuditConfig,
+	url_validation_error: Option<String>,
+	#[cfg(feature = "http-client")]
+	client: OnceLock<std::result::Result<reqwest::Client, String>>,
+}
+
+impl RemoteAuditSink {
+	fn new(config: RemoteAuditConfig) -> Self {
+		let url_validation_error = validate_remote_endpoint_url(&config.url, "[audit.remote].url")
+			.err()
+			.map(|e| e.to_string());
+		if let Some(err) = &url_validation_error {
+			eprintln!("{} {err}", "warning:".yellow());
+		}
+		Self {
+			config,
+			url_validation_error,
+			#[cfg(feature = "http-client")]
+			client: OnceLock::new(),
+		}
+	}
+
+	const fn is_fail_closed(&self) -> bool {
+		self.config.fail_closed
+	}
+
+	#[cfg(feature = "http-client")]
+	fn bearer_token(&self) -> Option<String> {
+		let env_name = self.config.token_env.as_deref()?;
+		std::env::var(env_name)
+			.ok()
+			.filter(|v| !v.trim().is_empty())
+	}
+
+	#[cfg(feature = "http-client")]
+	fn hmac_secret(&self) -> Option<Vec<u8>> {
+		let env_name = self.config.hmac_secret_env.as_deref()?;
+		std::env::var(env_name)
+			.ok()
+			.filter(|v| !v.is_empty())
+			.map(String::into_bytes)
+	}
+
+	#[cfg(feature = "http-client")]
+	fn http_client(&self) -> std::result::Result<&reqwest::Client, String> {
+		let timeout = std::time::Duration::from_millis(self.config.timeout_ms.max(100));
+		self.client
+			.get_or_init(|| {
+				reqwest::Client::builder()
+					.connect_timeout(timeout)
+					.timeout(timeout)
+					.redirect(reqwest::redirect::Policy::none())
+					.build()
+					.map_err(|e| format!("failed to build remote audit HTTP client: {e}"))
+			})
+			.as_ref()
+			.map_err(Clone::clone)
+	}
+
+	#[cfg(feature = "http-client")]
+	fn send(&self, line: &str) -> std::result::Result<(), String> {
+		if let Some(err) = &self.url_validation_error {
+			return Err(err.clone());
+		}
+
+		let client = self.http_client()?;
+		let mut req = client
+			.post(&self.config.url)
+			.header("Content-Type", "application/json")
+			.header(
+				"User-Agent",
+				concat!("monosecret/", env!("CARGO_PKG_VERSION")),
+			)
+			.body(line.to_string());
+
+		if let Some(token) = self.bearer_token() {
+			req = req.header("Authorization", format!("Bearer {token}"));
+		}
+		if let Some(secret) = self.hmac_secret() {
+			let sig = sign_audit_payload(&secret, line.as_bytes());
+			req = req.header("X-Monosecret-Signature-256", sig);
+		}
+
+		let fut = async move {
+			let resp = req
+				.send()
+				.await
+				.map_err(|e| format!("request failed: {}", e.without_url()))?;
+			if !resp.status().is_success() {
+				return Err(format!(
+					"remote audit endpoint returned HTTP {}",
+					resp.status()
+				));
+			}
+			Ok(())
+		};
+
+		crate::provider::block_on(fut)
+	}
+
+	#[cfg(not(feature = "http-client"))]
+	fn send(&self, _line: &str) -> std::result::Result<(), String> {
+		if let Some(err) = &self.url_validation_error {
+			return Err(err.clone());
+		}
+		Err(
+			"remote audit webhook delivery requires building monosecret with the `http-client` feature"
+				.to_string(),
+		)
+	}
 }
 
 /// A JSON Lines sink: a single append-only file capped at a fixed size. When the
@@ -386,9 +540,11 @@ impl AuditSink for JsonlSink {
 /// context (id, monotonic sequence, actor).
 pub(crate) struct AuditLogger {
 	sink: Box<dyn AuditSink>,
+	remote: Option<RemoteAuditSink>,
 	session_id: String,
 	seq: AtomicU64,
 	actor: Actor,
+	cloud_context: Option<CloudAuditContext>,
 	/// Digest of the last entry this logger (or the log it opened) chained;
 	/// `None` until the first chained entry of a chain is written.
 	last_hash: Mutex<Option<String>>,
@@ -396,19 +552,60 @@ pub(crate) struct AuditLogger {
 
 impl AuditLogger {
 	/// Builds a logger from the effective audit configuration, or `None` when
-	/// auditing is disabled or no log location can be established. Never fails:
-	/// any problem is reported to stderr and yields `None` (auditing off) rather
-	/// than blocking secret access.
+	/// auditing is disabled or no log location can be established.
+	#[cfg(test)]
 	pub(crate) fn from_config(config: &AuditConfig) -> Option<Self> {
-		if !config.enabled {
+		Self::from_config_with_cloud(config, None)
+	}
+
+	/// Builds a logger with optional configured cloud environment attribution
+	/// and optional remote HTTP webhook persistence.
+	///
+	/// When `MONOSECRET_AUDIT_URL` or `[audit.remote]` is configured, remote
+	/// auditing remains active even if local `[audit] enabled = false` or the
+	/// local filesystem is read-only.
+	pub(crate) fn from_config_with_cloud(
+		config: &AuditConfig,
+		configured_cloud_env: Option<&str>,
+	) -> Option<Self> {
+		let remote = config.effective_remote().map(RemoteAuditSink::new);
+
+		if !config.enabled && remote.is_none() {
 			return None;
 		}
 
-		let Some(path) = config.resolved_path() else {
+		let (sink, last_hash): (Box<dyn AuditSink>, Option<String>) = if !config.enabled {
+			(Box::new(NullSink), None)
+		} else if let Some(path) = config.resolved_path() {
+			// First-run disclosure: if the log file does not exist yet, announce where
+			// it lives and how to disable it. Auditing is on by default, so users must
+			// be told a file is being written.
+			let first_run = !path.exists();
+
+			match JsonlSink::new(path.clone(), config.max_size_bytes) {
+				Ok(sink) => {
+					if first_run {
+						eprintln!(
+							"{} monosecret is now recording secret access to {} \
+                                 (disable with [audit] enabled = false in ~/.config/monosecret/config.toml)",
+							"note:".cyan(),
+							path.display().to_string().bold()
+						);
+					}
+					let prev = last_line_sha(&path);
+					(Box::new(sink), prev)
+				}
+				Err(e) => {
+					warn_audit_failure(&path, &e);
+					remote.as_ref()?;
+					(Box::new(NullSink), None)
+				}
+			}
+		} else {
 			if config.has_relative_path() {
 				eprintln!(
-					"{} [audit] path {} is not absolute; auditing is disabled \
-                     (use an absolute path, e.g. ~/.local/state/monosecret/audit.log)",
+					"{} [audit] path {} is not absolute; local audit file disabled \
+                         (use an absolute path, e.g. ~/.local/state/monosecret/audit.log)",
 					"warning:".yellow(),
 					config
 						.path
@@ -419,50 +616,53 @@ impl AuditLogger {
 				);
 			} else {
 				eprintln!(
-					"{} could not determine an audit log location; auditing is disabled \
-                     (set [audit] path in ~/.config/monosecret/config.toml)",
+					"{} could not determine a local audit log location \
+                         (set [audit] path in ~/.config/monosecret/config.toml)",
 					"warning:".yellow()
 				);
 			}
-
-			return None;
+			remote.as_ref()?;
+			(Box::new(NullSink), None)
 		};
 
-		// First-run disclosure: if the log file does not exist yet, announce where
-		// it lives and how to disable it. Auditing is on by default, so users must
-		// be told a file is being written.
-		let first_run = !path.exists();
-
-		let sink = match JsonlSink::new(path.clone(), config.max_size_bytes) {
-			Ok(sink) => sink,
-			Err(e) => {
-				warn_audit_failure(&path, &e);
-				return None;
-			}
-		};
-
-		if first_run {
-			eprintln!(
-				"{} monosecret is now recording secret access to {} \
-                 (disable with [audit] enabled = false in ~/.config/monosecret/config.toml)",
-				"note:".cyan(),
-				path.display().to_string().bold()
-			);
-		}
+		let cloud_env = effective_cloud_env(configured_cloud_env);
+		let cloud_context = cloud_env.clone().map(CloudAuditContext::capture);
 
 		Some(Self {
-			sink: Box::new(sink),
+			sink,
+			remote,
 			session_id: uuid::Uuid::new_v4().to_string(),
 			seq: AtomicU64::new(0),
-			actor: Actor::current(),
-			last_hash: Mutex::new(last_line_sha(&path)),
+			actor: Actor::current(cloud_env),
+			cloud_context,
+			last_hash: Mutex::new(last_hash),
 		})
 	}
 
-	/// Records one event. Fail-open: serialization errors are reported and dropped.
+	/// Returns `true` when a remote audit sink is configured with
+	/// `fail_closed = true`.
+	pub(crate) fn is_fail_closed(&self) -> bool {
+		self.remote
+			.as_ref()
+			.is_some_and(RemoteAuditSink::is_fail_closed)
+	}
+
+	/// Records one event without propagating delivery errors (fail-open).
+	#[cfg(test)]
 	pub(crate) fn record(&self, action: AuditAction, ctx: &AuditContext<'_>) {
-		// Reading the predecessor, emitting the line, and advancing the digest
-		// are one transaction for every thread sharing this logger.
+		let _ = self.record_checked(action, ctx);
+	}
+
+	/// Records one event and returns `Err(AuditDeliveryFailed)` if a remote
+	/// webhook configured with `fail_closed = true` failed to accept it.
+	pub(crate) fn record_checked(&self, action: AuditAction, ctx: &AuditContext<'_>) -> Result<()> {
+		self.record_inner(action, ctx)
+	}
+
+	fn record_inner(&self, action: AuditAction, ctx: &AuditContext<'_>) -> Result<()> {
+		// Reading the predecessor, delivering remotely, writing locally, and
+		// advancing the digest are one serialized transaction for every thread
+		// sharing this logger so concurrent events arrive in exact seq/prev order.
 		let mut last_hash = self
 			.last_hash
 			.lock()
@@ -478,6 +678,7 @@ impl AuditLogger {
 			project: ctx.project,
 			profile: ctx.profile,
 			scope: ctx.scope,
+			declared_action: ctx.declared_action,
 			key: ctx.key,
 			keys: ctx.keys,
 			command: ctx.command,
@@ -490,6 +691,7 @@ impl AuditLogger {
 			caller: ctx.caller,
 			purpose: ctx.purpose,
 			actor: &self.actor,
+			environment: self.cloud_context.as_ref(),
 			version: env!("CARGO_PKG_VERSION"),
 			prev: prev.as_deref(),
 		};
@@ -501,7 +703,7 @@ impl AuditLogger {
 					"{} failed to serialize audit event: {e}; skipping",
 					"warning:".yellow()
 				);
-				return;
+				return Ok(());
 			}
 		};
 		let digest = chain_digest(prev.as_deref(), &value);
@@ -511,26 +713,51 @@ impl AuditLogger {
 				"{} audit event did not serialize to an object; skipping",
 				"warning:".yellow()
 			);
-			return;
+			return Ok(());
 		};
 		fields.insert("sha".to_string(), serde_json::Value::String(digest.clone()));
 
-		let written = match serde_json::to_string(&value) {
-			Ok(line) => self.sink.write_line(&line),
+		let line = match serde_json::to_string(&value) {
+			Ok(line) => line,
 			Err(e) => {
 				eprintln!(
 					"{} failed to serialize audit event: {e}; skipping",
 					"warning:".yellow()
 				);
-				return;
+				return Ok(());
 			}
 		};
+
+		let mut remote_err: Option<String> = None;
+		if let Some(remote) = &self.remote
+			&& let Err(err) = remote.send(&line)
+		{
+			if remote.is_fail_closed() {
+				// Deliver fail-closed events BEFORE writing locally or advancing
+				// `last_hash` so a rejected fail-closed event never commits a
+				// phantom local entry or breaks subsequent `prev` links.
+				return Err(MonosecretError::AuditDeliveryFailed(err));
+			}
+			remote_err = Some(err);
+		}
+
+		let written = self.sink.write_line(&line);
 		match written {
 			AuditWrite::Written => *last_hash = Some(digest),
 			AuditWrite::Restarted(actual) => *last_hash = Some(actual),
 			AuditWrite::Failed { restarted: true } => *last_hash = None,
 			AuditWrite::Failed { restarted: false } => {}
 		}
+		drop(last_hash);
+
+		if let Some(err) = remote_err {
+			eprintln!(
+				"{} failed to deliver remote audit event: {err}",
+				"warning:".yellow()
+			);
+		}
+
+		Ok(())
 	}
 }
 
@@ -741,7 +968,8 @@ fn userinfo_span(uri: &str) -> Option<(usize, usize)> {
 /// secret-free guarantee rests on each provider's `uri()`, not on this function.
 /// To redact a raw, possibly-credential-bearing URI for display, use
 /// [`redact_uri_strict`].
-fn redact_uri(uri: &str) -> String {
+#[cfg_attr(not(feature = "cli"), allow(dead_code))]
+pub(crate) fn redact_uri(uri: &str) -> String {
 	let Some((userinfo_start, at)) = userinfo_span(uri) else {
 		return uri.to_string();
 	};
@@ -812,13 +1040,16 @@ pub(crate) mod test_support {
 		pub(crate) fn for_test(sink: Box<dyn AuditSink>) -> Self {
 			Self {
 				sink,
+				remote: None,
 				session_id: "test-session".to_string(),
 				seq: AtomicU64::new(0),
 				actor: Actor {
 					user: Some("tester".to_string()),
 					agent: None,
+					cloud_env: None,
 					is_agent: false,
 				},
+				cloud_context: None,
 				last_hash: Mutex::new(None),
 			}
 		}
@@ -935,6 +1166,7 @@ mod tests {
 				project: "demo",
 				profile: "production",
 				scope: None,
+				declared_action: None,
 				key: Some("DATABASE_URL"),
 				keys: &[],
 				command: None,
@@ -1047,6 +1279,7 @@ mod tests {
 				project: "demo",
 				profile: "production",
 				scope: None,
+				declared_action: None,
 				key: Some("DATABASE_URL"),
 				keys: &[],
 				command: None,
@@ -1098,6 +1331,7 @@ mod tests {
 				project: "demo",
 				profile: "production",
 				scope: Some("api"),
+				declared_action: None,
 				key: None,
 				keys: &keys,
 				command: Some("./deploy.sh"),
@@ -1137,6 +1371,7 @@ mod tests {
 					project: "demo",
 					profile: "default",
 					scope: None,
+					declared_action: None,
 					key: Some("K"),
 					keys: &[],
 					command: None,
@@ -1301,6 +1536,7 @@ mod tests {
 				project: "demo",
 				profile: "default",
 				scope: None,
+				declared_action: None,
 				key: Some("K"),
 				keys: &[],
 				command: None,
@@ -1353,6 +1589,7 @@ mod tests {
 			project: "demo",
 			profile: "default",
 			scope: None,
+			declared_action: None,
 			key: Some("K"),
 			keys: &[],
 			command: None,
@@ -1482,6 +1719,7 @@ mod tests {
 			enabled: true,
 			path: Some(path.clone()),
 			max_size_bytes: 1,
+			remote: None,
 		};
 		let logger = AuditLogger::from_config(&config).unwrap();
 		for _ in 0..3 {

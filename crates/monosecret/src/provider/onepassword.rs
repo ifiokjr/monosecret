@@ -416,13 +416,13 @@ impl TryFrom<&ProviderUrl> for OnePasswordConfig {
 /// * `true` - Running on WSL2
 /// * `false` - Not running on WSL2 or unable to determine
 #[cfg(target_os = "linux")]
-fn is_wsl2() -> bool {
+pub(crate) fn is_wsl2() -> bool {
 	std::fs::read_to_string("/proc/sys/kernel/osrelease")
 		.is_ok_and(|content| content.trim().ends_with("-microsoft-standard-WSL2"))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn is_wsl2() -> bool {
+pub(crate) fn is_wsl2() -> bool {
 	false
 }
 
@@ -549,13 +549,7 @@ impl OnePasswordProvider {
 	///
 	/// * `config` - The configuration for the provider
 	pub fn new(config: OnePasswordConfig) -> Self {
-		let op_command = std::env::var("MONOSECRET_OPCLI_PATH").unwrap_or_else(|_| {
-			if is_wsl2() {
-				"op.exe".to_string()
-			} else {
-				"op".to_string()
-			}
-		});
+		let op_command = crate::cloud::resolve_op_command(is_wsl2(), false);
 		Self {
 			config,
 			op_command,

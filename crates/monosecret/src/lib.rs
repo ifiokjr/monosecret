@@ -55,6 +55,8 @@ mod cache;
 #[cfg(feature = "runtime")]
 mod caller;
 #[cfg(feature = "runtime")]
+mod cloud;
+#[cfg(feature = "runtime")]
 pub mod codegen;
 #[cfg(feature = "runtime")]
 mod compiled_spec;
@@ -193,13 +195,11 @@ pub use config::ProviderRef;
 pub use config::ProviderRefDetail;
 #[cfg(feature = "runtime")]
 pub use config::SecretRequest;
-// Re-export config types for CLI usage only - these are marked #[doc(hidden)]
-#[doc(hidden)]
-#[cfg(feature = "runtime")]
-pub use config::{AuditConfig, Config, GlobalConfig, GlobalDefaults, ProfileDefaults, Project};
 // Public API exports
 #[cfg(feature = "runtime")]
 pub use config::{
+	Action,
+	AgentAccessPolicy,
 	CredentialSource,
 	ExtractFormat,
 	NativeAddressTemplate,
@@ -208,6 +208,19 @@ pub use config::{
 	RequireReason,
 	SecretEncoding,
 	SecretExtract,
+};
+// Re-export config types for CLI usage only - these are marked #[doc(hidden)]
+#[doc(hidden)]
+#[cfg(feature = "runtime")]
+pub use config::{
+	AuditConfig,
+	CloudConfig,
+	Config,
+	GlobalConfig,
+	GlobalDefaults,
+	ProfileDefaults,
+	Project,
+	RemoteAuditConfig,
 };
 // Re-export Secret and generation types for monosecret-derive
 // (ExtractFormat/SecretEncoding/SecretExtract live in the public API group below.)
@@ -221,9 +234,13 @@ pub use error::Result;
 #[cfg(feature = "runtime")]
 pub use manifest::Manifest;
 #[cfg(feature = "runtime")]
+pub use manifest::ManifestAction;
+#[cfg(feature = "runtime")]
 pub use manifest::ManifestProfile;
 #[cfg(feature = "runtime")]
 pub use manifest::ManifestProject;
+#[cfg(feature = "runtime")]
+pub use manifest::ManifestScope;
 #[cfg(feature = "runtime")]
 pub use manifest::ManifestSecret;
 #[cfg(feature = "runtime")]

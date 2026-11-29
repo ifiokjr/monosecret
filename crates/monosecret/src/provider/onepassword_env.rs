@@ -148,9 +148,8 @@ pub struct OnePasswordEnvProvider {
 
 impl OnePasswordEnvProvider {
 	pub fn new(config: OnePasswordEnvConfig) -> Self {
-		let op_command = std::env::var("MONOSECRET_OPCLI_PATH")
-			.or_else(|_| std::env::var("SECRETSPEC_OPCLI_PATH"))
-			.unwrap_or_else(|_| "op".to_string());
+		let op_command =
+			crate::cloud::resolve_op_command(crate::provider::onepassword::is_wsl2(), true);
 		Self {
 			config,
 			op_command,

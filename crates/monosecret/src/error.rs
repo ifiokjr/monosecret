@@ -153,6 +153,8 @@ pub enum MonosecretError {
 	InvalidProfile(String),
 	#[error("Invalid scope: {0}")]
 	InvalidScope(String),
+	#[error("Invalid action: {0}")]
+	InvalidAction(String),
 	/// A parsed or Rust-built declaration failed semantic validation (0.20+).
 	#[error("Invalid Monosecret declaration: {0}")]
 	InvalidSpec(String),
@@ -177,6 +179,20 @@ pub enum MonosecretError {
          set it to false to disable.)"
 	)]
 	ReasonRequired,
+	#[error(
+		"Direct secret access ('{action}') is blocked for coding agents by policy \
+         (agent_access = \"run_only\"). Use `monosecret run --reason \"<why>\" -- <command>` \
+         so secrets are injected into the child process without entering model context."
+	)]
+	AgentRawAccessBlocked { action: &'static str },
+	#[error(
+		"Overriding pinned command for action '{action}' is blocked for coding agents by policy \
+         (agent_access = \"run_only\"). Run `monosecret run --action {action} --reason \"<why>\"` \
+         without trailing command arguments."
+	)]
+	AgentActionCommandOverrideBlocked { action: String },
+	#[error("Remote audit delivery failed under fail-closed policy: {0}")]
+	AuditDeliveryFailed(String),
 }
 
 impl MonosecretError {
@@ -222,12 +238,18 @@ impl MonosecretError {
 			MonosecretError::Json(_) => "json",
 			MonosecretError::InvalidProfile(_) => "invalid_profile",
 			MonosecretError::InvalidScope(_) => "invalid_scope",
+			MonosecretError::InvalidAction(_) => "invalid_action",
 			MonosecretError::InvalidSpec(_) => "invalid_spec",
 			MonosecretError::ValidationFailed(_) => "validation_failed",
 			MonosecretError::GenerationFailed(_) => "generation_failed",
 			MonosecretError::DecodeFailed { .. } => "decode_failed",
 			MonosecretError::SecretNotText { .. } => "secret_not_text",
 			MonosecretError::ReasonRequired => "reason_required",
+			MonosecretError::AgentRawAccessBlocked { .. } => "agent_raw_access_blocked",
+			MonosecretError::AgentActionCommandOverrideBlocked { .. } => {
+				"agent_action_command_override_blocked"
+			}
+			MonosecretError::AuditDeliveryFailed(_) => "audit_delivery_failed",
 		}
 	}
 
@@ -426,6 +448,24 @@ mod tests {
 				"secret_not_text",
 			),
 			(MonosecretError::ReasonRequired, "reason_required"),
+			(
+				MonosecretError::InvalidAction("deploy".into()),
+				"invalid_action",
+			),
+			(
+				MonosecretError::AgentRawAccessBlocked { action: "get" },
+				"agent_raw_access_blocked",
+			),
+			(
+				MonosecretError::AgentActionCommandOverrideBlocked {
+					action: "deploy".into(),
+				},
+				"agent_action_command_override_blocked",
+			),
+			(
+				MonosecretError::AuditDeliveryFailed("timeout".into()),
+				"audit_delivery_failed",
+			),
 		];
 
 		for (err, expected) in cases {
