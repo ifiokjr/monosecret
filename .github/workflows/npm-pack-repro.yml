@@ -49,6 +49,13 @@ jobs:
             --assets-dir "$RUNNER_TEMP/assets"
           node scripts/npm/populate-packages.js --packages-dir npm
         shell: devenv shell -- bash -e {0}
+      - name: stage the reviewed manifest from this branch
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:scripts/release/npm-recovery-0.5.1.json" > "$RUNNER_TEMP/manifest.json"
+          jq '.packages | length' "$RUNNER_TEMP/manifest.json"
+        shell: bash
       - name: pack twice and print identities
         run: |
           set -euo pipefail
@@ -89,9 +96,9 @@ jobs:
               staged="$(sha256sum "$dir/bin/monosecret" | awk '{print $1}')"
             fi
             base="$(basename "$dir")"
-            expected_sri="$(jq -r --arg d "$base" '.packages[] | select(.directory | endswith($d)) | .integrity' scripts/release/npm-recovery-0.5.1.json)"
-            expected_payload="$(jq -r --arg d "$base" '.packages[] | select(.directory | endswith($d)) | .payloadSha256' scripts/release/npm-recovery-0.5.1.json)"
-            expected_bytes="$(jq -r --arg d "$base" '.packages[] | select(.directory | endswith($d)) | .bytes' scripts/release/npm-recovery-0.5.1.json)"
+            expected_sri="$(jq -r --arg d "$base" '.packages[] | select(.directory | endswith($d)) | .integrity' "$RUNNER_TEMP/manifest.json")"
+            expected_payload="$(jq -r --arg d "$base" '.packages[] | select(.directory | endswith($d)) | .payloadSha256' "$RUNNER_TEMP/manifest.json")"
+            expected_bytes="$(jq -r --arg d "$base" '.packages[] | select(.directory | endswith($d)) | .bytes' "$RUNNER_TEMP/manifest.json")"
             if [ "$payload" != "$expected_payload" ]; then
               echo "::error::$base payload $payload != pinned $expected_payload" >&2
               exit 1
