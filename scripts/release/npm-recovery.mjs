@@ -7,9 +7,14 @@
 // other five publications went live. This helper backfills exactly those ten
 // versions from the bytes the release already attested.
 //
-// It is deliberately not a general publisher. The integrity of every tarball is
-// pinned in scripts/release/npm-recovery-0.5.1.json from two matching pack runs
-// of the attested release assets, so the whole recovery is:
+// It is deliberately not a general publisher. Every tarball is pinned in
+// scripts/release/npm-recovery-0.5.1.json with two identities: payloadSha256 is
+// the SHA-256 of the uncompressed tar (contents, paths, modes, order) and is
+// identical on every platform; integrity is the SHA-512 SRI of the compressed
+// .tgz, which depends on the zlib build and is regenerated on the runner that
+// publishes. Both are checked, so a content change and a compression change are
+// reported differently. The reviewed payload hashes came from the attested
+// release assets; the SRI pins came from two identical packs on that runner.
 //
 //   pack once with scripts disabled -> compare to the pinned SHA-512 SRI ->
 //   probe all ten -> publish the exact .tgz files (platforms, then launcher) ->
@@ -25,6 +30,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { gunzipSync } from "node:zlib";
 
 const REGISTRY = (process.env.NPM_RECOVERY_REGISTRY ?? "https://registry.npmjs.org").replace(
   /\/$/,
@@ -99,6 +105,8 @@ function loadManifest(path) {
     names.add(entry.name);
     if (!/^sha512-[A-Za-z0-9+/]+=*$/.test(entry.integrity ?? ""))
       fail(`manifest: invalid integrity for ${entry.name}`);
+    if (!/^[0-9a-f]{64}$/.test(entry.payloadSha256 ?? ""))
+      fail(`manifest: invalid payloadSha256 for ${entry.name}`);
     if (!Number.isInteger(entry.bytes) || entry.bytes <= 0)
       fail(`manifest: invalid size for ${entry.name}`);
     if (!entry.directory) fail(`manifest: missing directory for ${entry.name}`);
@@ -217,6 +225,24 @@ function cleanEnv() {
   return env;
 }
 
+function payloadSha256Of(bytes) {
+  return createHash("sha256").update(gunzipSync(bytes)).digest("hex");
+}
+
+function verifyPayload(entry, bytes) {
+  let payload;
+  try {
+    payload = payloadSha256Of(bytes);
+  } catch (error) {
+    fail(`tarball for ${entry.name} is not a readable gzip stream: ${error.message}`);
+  }
+  if (payload !== entry.payloadSha256) {
+    fail(
+      `tarball contents for ${entry.name} changed: payload ${payload} != ${entry.payloadSha256}`,
+    );
+  }
+}
+
 function packOne(entry, outDir, version) {
   const before = new Set(readdirSync(outDir));
   const result = spawnSync("pnpm", ["pack", "--pack-destination", outDir], {
@@ -233,10 +259,16 @@ function packOne(entry, outDir, version) {
   if (bytes.byteLength !== entry.bytes) {
     fail(`pack for ${entry.name} wrote ${bytes.byteLength} bytes, expected ${entry.bytes}`);
   }
+  verifyPayload(entry, bytes);
   if (integrity !== entry.integrity) {
-    fail(`pack for ${entry.name} integrity ${integrity} does not match ${entry.integrity}`);
+    fail(
+      `pack for ${entry.name} tar payload matches the reviewed contents, but its gzip SRI ` +
+        `${integrity} differs from the pinned ${entry.integrity}; regenerate the SRI on this runner`,
+    );
   }
-  console.log(`PACK ${entry.name} ${version} ${integrity} ${bytes.byteLength}`);
+  console.log(
+    `PACK ${entry.name} ${version} ${integrity} ${bytes.byteLength} payload=${entry.payloadSha256}`,
+  );
   return { name: entry.name, tarball, integrity, bytes: bytes.byteLength };
 }
 
@@ -273,6 +305,7 @@ async function publish(manifest, packedPath) {
     if (bytes.byteLength !== entry.bytes) {
       fail(`tarball for ${entry.name} is ${bytes.byteLength} bytes, expected ${entry.bytes}`);
     }
+    verifyPayload(entry, bytes);
     if (sriOf(bytes) !== entry.integrity) {
       fail(`tarball for ${entry.name} no longer matches the reviewed integrity`);
     }
