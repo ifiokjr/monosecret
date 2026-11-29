@@ -79,7 +79,7 @@ jobs:
             ffi_library: libmonosecret_ffi.dylib
             ffi_extension: dylib
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-26
             ffi_library: libmonosecret_ffi.dylib
             ffi_extension: dylib
           - target: x86_64-pc-windows-msvc
@@ -398,10 +398,41 @@ jobs:
             echo "::warning::skipping dart/pub.dev publishing: this run ref is ${GITHUB_REF}, not a tag, and pub.dev trusted publishing only accepts tag refs. Dispatch on the release tag instead: gh workflow run publish.yml --ref <tag>"
           fi
         shell: devenv shell -- bash -e {0}
-      - name: verify every package published
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.crates-oidc.outputs.token }}
-        run: monochange step publish-readiness --from HEAD --output "$RUNNER_TEMP/publish-verify.json" --format json
+      # `publish-readiness` reports a version that still needs publishing as
+      # ready, so it cannot prove a release finished: the 0.5.0 npm publish
+      # failed with ENEEDAUTH and this job still went green, leaving npm a
+      # minor version behind. Assert positive registry evidence for every
+      # exact version in the prepared record instead, and fail loudly.
+      - name: verify every expected package version is live
+        run: |
+          set -euo pipefail
+          monochange step release-record --from HEAD --format json \
+            > "$RUNNER_TEMP/release-record.json"
+          # The record identifies cargo and dart packages by workspace id
+          # (`rust:monosecret`, `dart`); registries index them by manifest name.
+          dart_package=$(awk '/^name:/ { sub(/^name:[[:space:]]*/, ""); print; exit }' dart/monosecret/pubspec.yaml)
+          if [ -z "$dart_package" ]; then
+            echo "::error::Could not read the pub.dev package name from dart/monosecret/pubspec.yaml" >&2
+            exit 1
+          fi
+          jq --arg dart_package "$dart_package" '{
+            packages: [
+              .record.package_publications[]
+              | {
+                package: (
+                  if .registry == "crates_io" then (.package | sub("^rust:"; ""))
+                  elif .registry == "pub_dev" then (.package | sub("^dart:"; "") | if . == "dart" then $dart_package else . end)
+                  else .package
+                  end
+                ),
+                ecosystem,
+                registry,
+                version
+              }
+            ]
+          }' "$RUNNER_TEMP/release-record.json" > "$RUNNER_TEMP/expected-publications.json"
+          scripts/release/verify-published-packages.sh \
+            --expected "$RUNNER_TEMP/expected-publications.json"
         shell: devenv shell -- bash -e {0}
       - name: publish draft release
         run: gh release edit "$RELEASE_TAG" --draft=false --latest --repo "${{ github.repository }}"

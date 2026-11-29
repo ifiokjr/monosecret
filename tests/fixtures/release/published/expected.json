@@ -1,0 +1,40 @@
+{
+  "packages": [
+    {
+      "package": "@monosecret/cli",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1"
+    },
+    {
+      "package": "@monosecret/cli-linux-x64-gnu",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1"
+    },
+    {
+      "package": "@monosecret/skill",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1"
+    },
+    {
+      "package": "monosecret",
+      "ecosystem": "cargo",
+      "registry": "crates_io",
+      "version": "0.5.1"
+    },
+    {
+      "package": "monosecret_rpc",
+      "ecosystem": "cargo",
+      "registry": "crates_io",
+      "version": "0.5.1"
+    },
+    {
+      "package": "monosecret",
+      "ecosystem": "dart",
+      "registry": "pub_dev",
+      "version": "0.5.1"
+    }
+  ]
+}
