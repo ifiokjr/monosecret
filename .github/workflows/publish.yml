@@ -100,6 +100,13 @@ jobs:
             ffi_extension: dll
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      # rust-toolchain.toml pins nightly for local rustfmt/llvm-cov and
+      # overrides `rustup default stable`. Force stable for every release
+      # build (cargo, containerized cross builds, and monosecret_ffi) so
+      # curve25519-dalek 4.1.3 never enables its nightly-only AVX-512 backend
+      # (RUSTSEC-2026-0620).
+      RUSTUP_TOOLCHAIN: stable
     steps:
       # The release-pr tag job pushes the tag (firing this workflow) and then
       # creates the draft release. Wait for that draft release to exist before
@@ -142,6 +149,31 @@ jobs:
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:
           tool: cross
+      # Inline on purpose so workflow_dispatch against older tags works without
+      # requiring helper scripts in the checked-out tag tree.
+      - name: confirm active rust toolchain is stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc_vv="$(rustc -vV | tr -d '\r')"
+          printf '%s\n' "$rustc_vv"
+          release="$(printf '%s\n' "$rustc_vv" | sed -n 's/^release:[[:space:]]*//p' | head -n 1)"
+          if ! [[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected stable rustc release (X.Y.Z) for release build, got '${release:-<missing>}'." >&2
+            exit 1
+          fi
+          # cross mounts `rustc --print sysroot` into its container at /rust;
+          # confirm that sysroot's actual rustc binary matches the stable release.
+          sysroot="$(rustc --print sysroot | tr -d '\r')"
+          sysroot_rustc="$sysroot/bin/rustc"
+          if [ ! -x "$sysroot_rustc" ] && [ -x "${sysroot_rustc}.exe" ]; then
+            sysroot_rustc="${sysroot_rustc}.exe"
+          fi
+          sysroot_release="$("$sysroot_rustc" -vV | tr -d '\r' | sed -n 's/^release:[[:space:]]*//p' | head -n 1)"
+          if [ "$sysroot_release" != "$release" ]; then
+            echo "::error::Sysroot rustc at '$sysroot_rustc' reported '${sysroot_release:-<missing>}', expected '$release'." >&2
+            exit 1
+          fi
       - name: set static crt linkage
         if: endsWith(matrix.target, 'windows-msvc')
         shell: bash
@@ -152,7 +184,12 @@ jobs:
         run: |
           set -euo pipefail
           echo "asset_tag=${RELEASE_TAG//\//-}" >> "$GITHUB_OUTPUT"
-      - name: upload binaries
+      # Stage CLI archives and checksums locally (`dry-run: true` skips upload
+      # inside the action while still producing the exact tar/zip/checksum files
+      # and emitting their names via step outputs). Upload happens only after
+      # the build outputs pass RUSTSEC-2026-0620 verification below.
+      - name: stage CLI release archives
+        id: cli_assets
         uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
         with:
           bin: monosecret
@@ -163,17 +200,16 @@ jobs:
           target: ${{ matrix.target }}
           tar: all
           zip: windows
-          dry-run: ${{ inputs.dry_run == true }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+          dry-run: true
+          dry-run-intended: true
           checksum: sha256,sha512
-      - name: build and upload C ABI
+      - name: stage C ABI release artifacts
+        id: ffi_assets
         if: matrix.ffi_library
         env:
-          GH_TOKEN: ${{ github.token }}
           FFI_EXTENSION: ${{ matrix.ffi_extension }}
           FFI_LIBRARY: ${{ matrix.ffi_library }}
           RUST_TARGET: ${{ matrix.target }}
-          DRY_RUN: ${{ inputs.dry_run == true }}
         shell: bash
         run: |
           set -euo pipefail
@@ -196,19 +232,133 @@ jobs:
             fi
           )
 
-          # A dry run has no draft release to upload into; building the
-          # payload above still validates the FFI artifact for this target.
+          {
+            echo "payload=$asset_dir/$payload"
+            echo "sha256=$asset_dir/${stem}.sha256"
+            echo "sha512=$asset_dir/${stem}.sha512"
+          } >> "$GITHUB_OUTPUT"
+      # Authoritative pre-upload check across both native cargo builds (CLI +
+      # monosecret_ffi) and containerized cross builds (which bind-mount host
+      # target/ at /target): require non-empty curve25519-dalek build-script
+      # output(s) carrying a backend cfg and no `cargo:rustc-cfg=nightly` or
+      # AVX-512 cfg. Any failure halts the job before any release upload runs.
+      - name: verify curve25519-dalek built without nightly cfg
+        env:
+          RUST_TARGET: ${{ matrix.target }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_dir="target/$RUST_TARGET/release/build"
+          if [ ! -d "$build_dir" ]; then
+            echo "::error::Missing build output directory $build_dir." >&2
+            exit 1
+          fi
+          found=0
+          while IFS= read -r out; do
+            [ -n "$out" ] || continue
+            found=$((found + 1))
+            echo "=== $out ==="
+            if [ ! -s "$out" ]; then
+              echo "::error::Empty curve25519-dalek build-script output in $out." >&2
+              exit 1
+            fi
+            normalized="$(tr -d '\r' < "$out")"
+            printf '%s\n' "$normalized"
+            if ! printf '%s\n' "$normalized" | grep -Eq '^cargo:rustc-cfg=curve25519_dalek_backend='; then
+              echo "::error::Missing curve25519_dalek_backend cfg directive in $out." >&2
+              exit 1
+            fi
+            if printf '%s\n' "$normalized" | grep -Fxq 'cargo:rustc-cfg=nightly'; then
+              echo "::error::curve25519-dalek compiled with cargo:rustc-cfg=nightly in $out (RUSTSEC-2026-0620)." >&2
+              exit 1
+            fi
+            if printf '%s\n' "$normalized" | grep -Eqi 'avx512'; then
+              echo "::error::curve25519-dalek enabled an AVX-512 cfg in $out (RUSTSEC-2026-0620)." >&2
+              exit 1
+            fi
+          done < <(
+            find "$build_dir/" -type f \
+              \( -path '*/curve25519-dalek-*/output' -o -path '*/curve25519-dalek/*/run/stdout' \) \
+              | sort
+          )
+          if [ "$found" -eq 0 ]; then
+            echo "::error::No curve25519-dalek build-script outputs found under $build_dir." >&2
+            exit 1
+          fi
+      # Upload the exact staged CLI + FFI roster only after verification passes.
+      # Dry runs validate the identical roster and stop before `gh release upload`.
+      - name: upload verified release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
+          RUST_TARGET: ${{ matrix.target }}
+          CLI_TAR: ${{ steps.cli_assets.outputs.tar }}
+          CLI_ZIP: ${{ steps.cli_assets.outputs.zip }}
+          CLI_SHA256: ${{ steps.cli_assets.outputs.sha256 }}
+          CLI_SHA512: ${{ steps.cli_assets.outputs.sha512 }}
+          FFI_LIBRARY: ${{ matrix.ffi_library }}
+          FFI_PAYLOAD: ${{ steps.ffi_assets.outputs.payload }}
+          FFI_SHA256: ${{ steps.ffi_assets.outputs.sha256 }}
+          FFI_SHA512: ${{ steps.ffi_assets.outputs.sha512 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          assets=()
+          add_asset() {
+            local label="$1"
+            local path="$2"
+            if [ -z "$path" ] || [ ! -s "$path" ]; then
+              echo "::error::Missing or empty staged release asset ($label): '${path:-<unset>}'." >&2
+              exit 1
+            fi
+            assets+=("$path")
+          }
+
+          add_asset "cli tar" "$CLI_TAR"
+          case "$RUST_TARGET" in
+            *-windows-*)
+              add_asset "cli zip" "$CLI_ZIP"
+              ;;
+            *)
+              if [ -n "$CLI_ZIP" ]; then
+                echo "::error::Unexpected cli zip staged for non-Windows target $RUST_TARGET: $CLI_ZIP" >&2
+                exit 1
+              fi
+              ;;
+          esac
+          add_asset "cli sha256" "$CLI_SHA256"
+          add_asset "cli sha512" "$CLI_SHA512"
+
+          if [ -n "$FFI_LIBRARY" ]; then
+            add_asset "ffi payload" "$FFI_PAYLOAD"
+            add_asset "ffi sha256" "$FFI_SHA256"
+            add_asset "ffi sha512" "$FFI_SHA512"
+          fi
+
+          printf 'Verified upload roster for %s (%d assets):\n' "$RUST_TARGET" "${#assets[@]}"
+          for asset in "${assets[@]}"; do
+            printf '  - %s\n' "$(basename "$asset")"
+          done
+
           if [ "$DRY_RUN" = true ]; then
-            echo "Dry run: built $payload; skipping upload because no draft release exists."
+            echo "Dry run: skipping gh release upload for $RELEASE_TAG."
             exit 0
           fi
 
-          gh release upload "$RELEASE_TAG" \
-            "$asset_dir/$payload" \
-            "$asset_dir/${stem}.sha256" \
-            "$asset_dir/${stem}.sha512" \
-            --clobber \
-            --repo "$GITHUB_REPOSITORY"
+          for attempt in 1 2 3; do
+            if gh release upload "$RELEASE_TAG" \
+              "${assets[@]}" \
+              --clobber \
+              --repo "$GITHUB_REPOSITORY"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::gh release upload failed after ${attempt} attempts for $RUST_TARGET." >&2
+              exit 1
+            fi
+            echo "gh release upload failed (attempt $attempt/3); retrying in 5s..." >&2
+            sleep 5
+          done
 
   attest_assets:
     # Nothing was uploaded in a dry run, so there is nothing to attest.
@@ -302,6 +452,8 @@ jobs:
       inputs.recover_npm == ''
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: stable
     steps:
       - name: validate release tag input
         run: |
@@ -327,6 +479,17 @@ jobs:
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch snapshot; installs stable
         with:
           toolchain: stable
+      - name: confirm active rust toolchain is stable for publish
+        run: |
+          set -euo pipefail
+          rustc_vv="$(rustc -vV | tr -d '\r')"
+          printf '%s\n' "$rustc_vv"
+          release="$(printf '%s\n' "$rustc_vv" | sed -n 's/^release:[[:space:]]*//p' | head -n 1)"
+          if ! [[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected stable rustc release (X.Y.Z) for publish, got '${release:-<missing>}'." >&2
+            exit 1
+          fi
+        shell: devenv shell -- bash -e {0}
       - name: setup node for publish
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
