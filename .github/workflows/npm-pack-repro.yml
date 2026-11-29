@@ -1,0 +1,92 @@
+name: npm-pack-repro
+
+# Throwaway no-write reproduction of the npm recovery pack step on the actual
+# Ubuntu runner. It downloads the approved draft assets, stages them exactly as
+# the recovery does, packs every package twice, and prints the SRI, payload hash
+# and staged binary hash. It never uploads, publishes, tags, or edits releases.
+
+on:
+  push:
+    branches:
+      - chore/npm-pack-repro
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: checkout release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v0.5.1
+          fetch-depth: 0
+          persist-credentials: false
+      - name: setup
+        uses: ./.github/actions/devenv
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          free-runner-space: "true"
+          install-dart: "false"
+      - name: download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/assets"
+          gh release download v0.5.1 --repo "$GITHUB_REPOSITORY" \
+            --pattern 'monosecret-*' --dir "$RUNNER_TEMP/assets"
+        shell: devenv shell -- bash -e {0}
+      - name: stage packages from approved assets
+        run: |
+          set -euo pipefail
+          node scripts/npm/build-packages.js \
+            --release-tag v0.5.1 --asset-tag v0.5.1 \
+            --assets-dir "$RUNNER_TEMP/assets"
+          node scripts/npm/populate-packages.js --packages-dir npm
+        shell: devenv shell -- bash -e {0}
+      - name: pack twice and print identities
+        run: |
+          set -euo pipefail
+          node --version
+          pnpm --version
+          dirs=(
+            npm/monosecret__cli-darwin-arm64
+            npm/monosecret__cli-darwin-x64
+            npm/monosecret__cli-linux-arm64-gnu
+            npm/monosecret__cli-linux-arm64-musl
+            npm/monosecret__cli-linux-x64-gnu
+            npm/monosecret__cli-linux-x64-musl
+            npm/monosecret__cli-win32-arm64-msvc
+            npm/monosecret__cli-win32-x64-msvc
+            npm/monosecret__skill
+            npm/monosecret__cli
+          )
+          for dir in "${dirs[@]}"; do
+            rm -rf /tmp/p1 /tmp/p2
+            mkdir -p /tmp/p1 /tmp/p2
+            (cd "$dir" && NPM_CONFIG_IGNORE_SCRIPTS=true pnpm pack --pack-destination /tmp/p1 > /dev/null)
+            (cd "$dir" && NPM_CONFIG_IGNORE_SCRIPTS=true pnpm pack --pack-destination /tmp/p2 > /dev/null)
+            a=$(find /tmp/p1 -name '*.tgz' -print -quit)
+            b=$(find /tmp/p2 -name '*.tgz' -print -quit)
+            if ! cmp -s "$a" "$b"; then
+              echo "::error::$dir pack is not reproducible within the run" >&2
+              exit 1
+            fi
+            sri="sha512-$(openssl dgst -sha512 -binary "$a" | base64 -w0)"
+            payload="$(gzip -dc "$a" | sha256sum | awk '{print $1}')"
+            size="$(stat -c %s "$a")"
+            binary=""
+            if tar -tzf "$a" | grep -qx 'package/bin/monosecret'; then
+              binary="$(tar -xzOf "$a" package/bin/monosecret | sha256sum | awk '{print $1}')"
+            fi
+            staged=""
+            if [ -f "$dir/bin/monosecret" ]; then
+              staged="$(sha256sum "$dir/bin/monosecret" | awk '{print $1}')"
+            fi
+            echo "REPRO pkg=$(basename "$dir") sri=$sri payload=$payload size=$size binary=$binary staged=$staged"
+          done
+        shell: devenv shell -- bash -e {0}
