@@ -309,7 +309,10 @@ jobs:
       - name: setup node for publish
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          # Match the nodejs_24 pin in devenv.nix. npm trusted publishing needs
+          # npm >= 11.5.1 and Node >= 22.14.0 when npm performs the OIDC
+          # exchange, and Node 22 images ship npm 10.x, which cannot.
+          node-version: 24
           # zizmor's cache-poisoning audit: never restore a dependency cache
           # in a publish job, where a poisoned cache could reach the published
           # artifacts.
@@ -354,6 +357,23 @@ jobs:
             --assets-dir "$RUNNER_TEMP/release-assets"
           pnpm node scripts/npm/populate-packages.js \
                       --packages-dir npm
+        shell: devenv shell -- bash -e {0}
+      # Assert the toolchain of the exact shell that runs the registry writes
+      # instead of trusting the setup action's PATH. The publish step resolves
+      # npm and pnpm through `devenv shell`, and a stale setup-node used to
+      # shadow devenv's nodejs_24 with Node 22 and npm 10, which cannot perform
+      # the trusted-publishing OIDC exchange and failed the 0.5.0 npm publish
+      # with ENEEDAUTH. No token fallback exists or is added here: OIDC is the
+      # only credential.
+      - name: confirm the publish toolchain supports trusted publishing
+        run: |
+          set -euo pipefail
+          echo "node=$(node --version) npm=$(npm --version) pnpm=$(pnpm --version)"
+          node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 14)) { console.error(`node ${process.versions.node} is below 22.14.0`); process.exit(1); }'
+          if ! printf '%s\n%s\n' "11.5.1" "$(npm --version)" | sort -V -C; then
+            echo "::error::npm $(npm --version) is below 11.5.1, so it cannot perform the trusted-publishing OIDC exchange" >&2
+            exit 1
+          fi
         shell: devenv shell -- bash -e {0}
       - name: check publish readiness
         env:
