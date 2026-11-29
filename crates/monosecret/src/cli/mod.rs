@@ -1,4 +1,5 @@
 mod claude;
+mod cloud;
 mod codex;
 mod completion;
 mod config_show;
@@ -425,7 +426,10 @@ enum Commands {
 		/// Secret groups to inject. Can be repeated or comma-separated.
 		#[arg(long = "group")]
 		group: Vec<String>,
-		/// Command and arguments to run
+		/// Declared `[actions.<name>]` entry selecting profile, scope, groups, and optional default command
+		#[arg(short = 'A', long, add = clap_complete::ArgValueCompleter::new(completion::actions))]
+		action: Option<String>,
+		/// Command and arguments to run (optional when `--action` declares a default `command`)
 		#[arg(trailing_var_arg = true, value_hint = ValueHint::CommandWithArguments, add = clap_complete::ArgValueCompleter::new(completion::RunCompleter))]
 		command: Vec<String>,
 	},
@@ -552,6 +556,11 @@ enum Commands {
 	Pi {
 		#[command(subcommand)]
 		action: pi::PiAction,
+	},
+	/// Bootstrap, diagnose, and manage cloud coding-agent environments
+	Cloud {
+		#[command(subcommand)]
+		action: cloud::CloudAction,
 	},
 	/// Import secrets from a provider to another provider
 	Import {
@@ -1778,6 +1787,11 @@ fn main_impl() -> Result<()> {
 				typed,
 			)
 		}
+		Commands::Cloud { action } => {
+			cloud::run(action, cli.file.as_deref())
+				.into_diagnostic()
+				.wrap_err("Cloud command failed")
+		}
 		// Initialize a new monosecret.toml configuration file
 		Commands::Init {
 			from,
@@ -1866,6 +1880,7 @@ fn main_impl() -> Result<()> {
 				providers: None,
 				groups: None,
 				scopes: None,
+				actions: None,
 			};
 			let mut content = generate_toml_with_comments(&project_config);
 
@@ -2117,6 +2132,7 @@ fn main_impl() -> Result<()> {
 											providers: None,
 										},
 										audit: None,
+										cloud: None,
 									});
 
 							// Initialize providers map if needed
@@ -2457,21 +2473,53 @@ fn main_impl() -> Result<()> {
 			scope,
 			config_env,
 			include,
-			group,
+			mut group,
+			action,
 		} => {
 			let mut app =
 				load_secrets(cli.file.as_deref(), cli.reason.as_deref(), caller.as_ref())?;
+
+			let mut effective_profile = profile;
+			let mut effective_scope = scope;
+			let mut effective_command = command;
+
+			if let Some(action_name) = action {
+				let declared = app
+					.resolve_action(&action_name)
+					.into_diagnostic()
+					.wrap_err("Failed to resolve action")?
+					.clone();
+				if effective_profile.is_none() {
+					effective_profile = declared.profile;
+				}
+				if effective_scope.is_none() {
+					effective_scope = declared.scope;
+				}
+				if let Some(action_groups) = declared.groups {
+					group.extend(action_groups);
+				}
+				if let Some(default_command) = declared.command {
+					if effective_command.is_empty() {
+						effective_command = default_command;
+					} else {
+						app.ensure_agent_action_command_override_allowed(&action_name)
+							.into_diagnostic()
+							.wrap_err("Action command override blocked by policy")?;
+					}
+				}
+				app.set_declared_action(Some(action_name));
+			}
 
 			if let Some(p) = provider {
 				app.set_provider(p);
 			}
 
-			if let Some(p) = profile {
+			if let Some(p) = effective_profile {
 				app.set_profile(p);
 			}
 
-			apply_scope(&mut app, scope);
-			app.run_filtered_with_config_env(command, &include, &group, config_env)
+			apply_scope(&mut app, effective_scope);
+			app.run_filtered_with_config_env(effective_command, &include, &group, config_env)
 				.into_diagnostic()
 				.wrap_err("Failed to run command")?;
 			Ok(())
@@ -3076,12 +3124,24 @@ fn format_audit_line(v: &serde_json::Value) -> String {
 		let _ = write!(s, "  caller: {rendered}");
 	}
 
+	if let Some(declared_action) = str_field("declared_action") {
+		let _ = write!(s, "  action: {}", sanitize_field(declared_action));
+	}
+
 	if let Some(agent) = v
 		.get("actor")
 		.and_then(|a| a.get("agent"))
 		.and_then(|x| x.as_str())
 	{
 		let _ = write!(s, "  [{}]", sanitize_field(agent));
+	}
+
+	if let Some(cloud_env) = v
+		.get("actor")
+		.and_then(|a| a.get("cloud_env"))
+		.and_then(|x| x.as_str())
+	{
+		let _ = write!(s, "  [cloud:{}]", sanitize_field(cloud_env));
 	}
 	s
 }
@@ -3111,6 +3171,7 @@ mod tests {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		}
 	}
 
@@ -3366,6 +3427,7 @@ mod tests {
 			providers: None,
 			scopes: None,
 			groups: None,
+			actions: None,
 		};
 
 		let generated = generate_toml_with_comments(&config);

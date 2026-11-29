@@ -76,6 +76,7 @@ fn test_new_with_project_config() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let spec = Secrets::new(config, None, None, None);
@@ -236,6 +237,7 @@ fn test_new_with_default_overrides() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	// Create a global config with specific defaults
@@ -247,6 +249,7 @@ fn test_new_with_default_overrides() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -448,6 +451,7 @@ fn test_resolution_report_provenance() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let provider = format!("dotenv://{}", env_path.display());
@@ -546,6 +550,7 @@ fn profile_presence_constraints_validate_resolved_values() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		};
 		let provider = format!("dotenv://{}", env_path.display());
 		let app = Secrets::new(config, None, Some(provider), None);
@@ -647,6 +652,7 @@ pub(crate) fn resolve_test_config(secrets: HashMap<String, Secret>) -> Config {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	}
 }
 
@@ -950,6 +956,7 @@ fn resolve_named_treats_a_scope_hidden_secret_as_undeclared() {
 		"db".to_string(),
 		Scope {
 			secrets: vec!["DB_USER".to_string()],
+			description: None,
 		},
 	)]));
 	config.validate().unwrap();
@@ -1571,6 +1578,7 @@ fn test_monosecret_new() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let global_config = GlobalConfig {
@@ -1581,6 +1589,7 @@ fn test_monosecret_new() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config.clone(), Some(global_config.clone()), None, None);
@@ -1605,6 +1614,7 @@ fn test_resolve_profile() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(
@@ -1618,6 +1628,7 @@ fn test_resolve_profile() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(global_config),
 		None,
@@ -1642,6 +1653,7 @@ fn test_resolve_profile() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		None,
 		None,
@@ -1716,6 +1728,7 @@ fn test_resolve_secret_config() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		None,
 		None,
@@ -1759,6 +1772,7 @@ fn test_get_provider_error_cases() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		None,
 		None,
@@ -1780,6 +1794,7 @@ fn test_get_provider_with_global_config() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(
@@ -1793,6 +1808,7 @@ fn test_get_provider_with_global_config() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(global_config),
 		None,
@@ -2960,6 +2976,7 @@ fn test_set_with_undefined_secret() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let global_config = GlobalConfig {
@@ -2970,6 +2987,7 @@ fn test_set_with_undefined_secret() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(project_config, Some(global_config), None, None);
@@ -3124,6 +3142,7 @@ fn test_set_with_defined_secret() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let global_config = GlobalConfig {
@@ -3134,6 +3153,7 @@ fn test_set_with_defined_secret() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(project_config, Some(global_config), None, None);
@@ -3182,6 +3202,7 @@ fn test_set_with_readonly_provider() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let global_config = GlobalConfig {
@@ -3192,6 +3213,7 @@ fn test_set_with_readonly_provider() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(project_config, Some(global_config), None, None);
@@ -3284,6 +3306,7 @@ fn test_import_between_dotenv_files() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	// Create source .env file
@@ -3307,6 +3330,7 @@ fn test_import_between_dotenv_files() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	// Create Monosecret instance
@@ -3407,6 +3431,7 @@ fn test_import_edge_cases() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	// Create source .env file with edge case values
@@ -3430,6 +3455,7 @@ fn test_import_edge_cases() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(project_config, Some(global_config), None, None);
@@ -3503,6 +3529,7 @@ API_KEY = { description = "Dev API key", required = true }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config.clone(), Some(global_config.clone()), None, None);
@@ -3668,6 +3695,7 @@ fn test_import_with_profiles() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	// Create source .env file with all secrets
@@ -3691,6 +3719,7 @@ fn test_import_with_profiles() {
 			providers: None, // Use development profile
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(project_config, Some(global_config), None, None);
@@ -3737,6 +3766,7 @@ fn test_run_with_empty_command() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(GlobalConfig {
 			defaults: GlobalDefaults {
@@ -3746,6 +3776,7 @@ fn test_run_with_empty_command() {
 				providers: None,
 			},
 			audit: None,
+			cloud: None,
 		}),
 		None,
 		None,
@@ -3803,6 +3834,7 @@ fn test_run_with_missing_required_secrets() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(GlobalConfig {
 			defaults: GlobalDefaults {
@@ -3812,6 +3844,7 @@ fn test_run_with_missing_required_secrets() {
 				providers: None,
 			},
 			audit: None,
+			cloud: None,
 		}),
 		None,
 		None,
@@ -3867,6 +3900,7 @@ fn test_get_existing_secret() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(GlobalConfig {
 			defaults: GlobalDefaults {
@@ -3876,6 +3910,7 @@ fn test_get_existing_secret() {
 				providers: None,
 			},
 			audit: None,
+			cloud: None,
 		}),
 		None,
 		None,
@@ -3925,6 +3960,7 @@ fn test_get_secret_with_default() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(GlobalConfig {
 			defaults: GlobalDefaults {
@@ -3934,6 +3970,7 @@ fn test_get_secret_with_default() {
 				providers: None,
 			},
 			audit: None,
+			cloud: None,
 		}),
 		None,
 		None,
@@ -3982,6 +4019,7 @@ fn test_get_nonexistent_secret() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(GlobalConfig {
 			defaults: GlobalDefaults {
@@ -3991,6 +4029,7 @@ fn test_get_nonexistent_secret() {
 				providers: None,
 			},
 			audit: None,
+			cloud: None,
 		}),
 		None,
 		None,
@@ -4039,6 +4078,7 @@ fn test_import_dotenv_profile_issue_36() {
 			providers: None, // Using development profile as per bug report
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	// Create Monosecret instance
@@ -4154,6 +4194,7 @@ fn test_per_secret_provider_configuration() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	// Create global config with provider aliases
@@ -4167,6 +4208,7 @@ fn test_per_secret_provider_configuration() {
 			providers: Some(providers_map),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -4202,6 +4244,7 @@ fn test_provider_alias_resolution() {
 			providers: Some(providers_map),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(
@@ -4215,6 +4258,7 @@ fn test_provider_alias_resolution() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(global_config),
 		None,
@@ -4246,6 +4290,7 @@ fn test_provider_alias_not_found() {
 			providers: Some(providers_map),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(
@@ -4259,6 +4304,7 @@ fn test_provider_alias_not_found() {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(global_config),
 		None,
@@ -4342,6 +4388,7 @@ fn test_per_secret_provider_with_fallback_chain() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let providers_map = aliases_map(&[
@@ -4357,6 +4404,7 @@ fn test_per_secret_provider_with_fallback_chain() {
 			providers: Some(providers_map),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -4451,6 +4499,7 @@ fn test_get_secret_with_fallback_chain() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let providers_map = aliases_map(&[
@@ -4466,6 +4515,7 @@ fn test_get_secret_with_fallback_chain() {
 			providers: Some(providers_map),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -4546,6 +4596,7 @@ fn fallback_chains_resolve_concurrently_under_the_provider_cap() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 	let primary_uri = format!("dotenv://{}", primary_file.display());
 	let global_config = GlobalConfig {
@@ -4559,6 +4610,7 @@ fn fallback_chains_resolve_concurrently_under_the_provider_cap() {
 			])),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let validated = Secrets::new(config, Some(global_config), None, None)
@@ -4598,6 +4650,7 @@ fn stateful_fallback_spec(project: &str, secret_name: &str, primary_file: &Path)
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 	let primary_uri = format!("dotenv://{}", primary_file.display());
 	let global_config = GlobalConfig {
@@ -4611,6 +4664,7 @@ fn stateful_fallback_spec(project: &str, secret_name: &str, primary_file: &Path)
 			])),
 		},
 		audit: None,
+		cloud: None,
 	};
 	Secrets::new(config, Some(global_config), None, None)
 }
@@ -4778,6 +4832,7 @@ fn test_validate_falls_back_on_primary_provider_error() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let providers_map = aliases_map(&[
@@ -4793,6 +4848,7 @@ fn test_validate_falls_back_on_primary_provider_error() {
 			providers: Some(providers_map),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -4851,6 +4907,7 @@ fn test_validate_surfaces_error_when_all_providers_fail() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let providers_map = aliases_map(&[
@@ -4866,6 +4923,7 @@ fn test_validate_surfaces_error_when_all_providers_fail() {
 			providers: Some(providers_map),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -4949,6 +5007,7 @@ fn test_validate_with_per_secret_providers() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let providers_map = aliases_map(&[
@@ -4967,6 +5026,7 @@ fn test_validate_with_per_secret_providers() {
 			providers: Some(providers_map),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -5084,6 +5144,7 @@ fn test_secret_config_merges_providers_from_default() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let spec = Secrets::new(config, None, None, None);
@@ -5313,6 +5374,7 @@ REGULAR_SECRET = { description = "Regular secret", as_path = false }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -5393,6 +5455,7 @@ CERT_DATA = { description = "Certificate data", as_path = true }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -5474,6 +5537,7 @@ DEFAULT_TEXT = { description = "logical default", encoding = "hex", default = "d
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 	let spec = Secrets::new(config, Some(global_config), None, None);
 	let validated = spec.validate().unwrap().unwrap();
@@ -5535,6 +5599,7 @@ HEX_TEXT = { description = "lowercase hex", encoding = "hex" }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 	let spec = Secrets::new(config, Some(global_config), None, None);
 
@@ -5647,6 +5712,7 @@ BINARY = { description = "binary", encoding = "base64", as_path = true }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 	let spec = Secrets::new(
 		Config::try_from(config_file.as_path()).unwrap(),
@@ -5692,6 +5758,7 @@ BINARY = { description = "binary" }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 	let spec = Secrets::new(
 		Config::try_from(config_file.as_path()).unwrap(),
@@ -5877,6 +5944,7 @@ VALUE = { description = "encoded value", encoding = "base64" }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 	let spec = Secrets::new(config, Some(global_config), None, None);
 
@@ -5927,6 +5995,7 @@ BAD = { description = "invalid base64", encoding = "base64" }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 	let error = Secrets::new(config, Some(global_config), None, None)
 		.validate()
@@ -6319,6 +6388,7 @@ BINARY = { description = "binary value", encoding = "base64" }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 	let spec = Secrets::new(config, Some(global_config), None, None);
 	let validated = spec.validate().unwrap().unwrap();
@@ -6483,6 +6553,7 @@ CERT_DATA = { description = "Certificate data", as_path = true }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 	let spec = Secrets::new(config, Some(global_config), None, None);
 
@@ -6890,6 +6961,7 @@ DB_PASSWORD = { description = "Database password", type = "password", generate =
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -6931,6 +7003,7 @@ DB_PASSWORD = { description = "Database password", type = "password", generate =
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config.clone(), Some(global_config.clone()), None, None);
@@ -6990,6 +7063,7 @@ DB_PASSWORD = { description = "Database password", type = "password", generate =
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -7042,6 +7116,7 @@ DB_PASSWORD = { description = "Database password", type = "password", generate =
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -7086,6 +7161,7 @@ DB_PASSWORD = { description = "Database password", type = "password", generate =
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config.clone(), Some(global_config.clone()), None, None);
@@ -7145,6 +7221,7 @@ WALLET_RECOVERY = { description = "Wallet recovery mnemonic", type = "mnemonic",
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -7226,6 +7303,7 @@ PROD_KEY = { description = "Production key", type = "hex", generate = { bytes = 
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(
@@ -7316,6 +7394,7 @@ fn test_resolve_secret_config_merges_type_and_generate() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let spec = Secrets::new(config, None, Some("production".to_string()), None);
@@ -7377,6 +7456,7 @@ fn build_chain_scenario(temp_dir: &TempDir) -> (Config, GlobalConfig, PathBuf, P
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 
 	let providers_map = aliases_map(&[
@@ -7391,6 +7471,7 @@ fn build_chain_scenario(temp_dir: &TempDir) -> (Config, GlobalConfig, PathBuf, P
 			providers: Some(providers_map),
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	(config, global_config, personal_path, team_path)
@@ -7844,6 +7925,7 @@ OPTIONAL_MISSING = { description = "optional, not set", required = false }
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 
 	let spec = Secrets::new(config, Some(global_config), None, None);
@@ -7892,6 +7974,7 @@ fn config_with_project_aliases(aliases: &[(&str, &str)]) -> Config {
 		providers: Some(provider_configs(aliases_map(aliases))),
 		groups: None,
 		scopes: None,
+		actions: None,
 	}
 }
 
@@ -7904,6 +7987,7 @@ pub(crate) fn global_config_with_aliases(aliases: &[(&str, &str)]) -> GlobalConf
 			providers: Some(aliases_map(aliases)),
 		},
 		audit: None,
+		cloud: None,
 	}
 }
 
@@ -7942,6 +8026,7 @@ fn config_with_project_alias_secret(
 		providers: Some(provider_configs(aliases_map(&[(alias, uri)]))),
 		groups: None,
 		scopes: None,
+		actions: None,
 	}
 }
 
@@ -8937,6 +9022,7 @@ fn dotenv_spec(
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		},
 		Some(GlobalConfig {
 			defaults: GlobalDefaults {
@@ -8946,6 +9032,7 @@ fn dotenv_spec(
 				providers: None,
 			},
 			audit: None,
+			cloud: None,
 		}),
 		None,
 		None,
@@ -9476,6 +9563,7 @@ fn audit_set_readonly_provider_records_error() {
 		providers: None,
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 	// `env` is read-only, so a `set` is rejected and recorded as an error.
 	let global_config = GlobalConfig {
@@ -9486,6 +9574,7 @@ fn audit_set_readonly_provider_records_error() {
 			providers: None,
 		},
 		audit: None,
+		cloud: None,
 	};
 	let mut spec = Secrets::new(project_config, Some(global_config), None, None);
 	let (logger, lines) = crate::audit::test_support::collecting_logger();
@@ -12393,6 +12482,7 @@ fn a_built_provider_carries_the_operation_profile() {
 		profiles: HashMap::new(),
 		providers: None,
 		scopes: None,
+		actions: None,
 		groups: None,
 	};
 	let mut secrets = Secrets::new(config, None, None, None);
@@ -12437,6 +12527,7 @@ fn a_credential_source_provider_gets_no_profile() {
 		profiles: HashMap::new(),
 		providers: None,
 		scopes: None,
+		actions: None,
 		groups: None,
 	};
 	let mut secrets = Secrets::new(config, None, None, None);
@@ -12676,6 +12767,7 @@ fn depends_on_fixture(
 		providers: Some(providers),
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 	let spec = Secrets::new(config, None, None, None);
 	DependsOnFixture {
@@ -12834,6 +12926,7 @@ fn depends_on_direct_cycle_fails_config_validation() {
 		providers: Some(providers),
 		groups: None,
 		scopes: None,
+		actions: None,
 	};
 	let err = config
 		.validate()

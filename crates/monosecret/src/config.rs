@@ -1047,6 +1047,12 @@ pub struct Config {
 	/// the intersection of the merged profile and the scope's secret list.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub scopes: Option<HashMap<String, Scope>>,
+	/// Declared secret-gated actions (e.g. `npm-publish`, `deploy`) that pair a
+	/// human/agent-readable description with the profile, scope, groups, and
+	/// optional default command argv needed to run them safely via
+	/// `monosecret run --action`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub actions: Option<HashMap<String, Action>>,
 }
 
 impl Config {
@@ -1135,6 +1141,7 @@ impl Config {
 
 		self.validate_filter_groups(&compiled)?;
 		self.validate_scopes(&compiled)?;
+		self.validate_actions()?;
 		validate_provider_dependencies(self.providers.as_ref(), &compiled)?;
 
 		Ok(compiled)
@@ -1240,6 +1247,97 @@ impl Config {
 		Ok(())
 	}
 
+	fn validate_actions(&self) -> Result<(), ParseError> {
+		let Some(actions) = &self.actions else {
+			return Ok(());
+		};
+
+		let mut action_names: Vec<&String> = actions.keys().collect();
+		action_names.sort();
+
+		for action_name in action_names {
+			if action_name.is_empty()
+				|| !action_name
+					.bytes()
+					.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+			{
+				return Err(ParseError::Validation(format!(
+					"Invalid action name '{action_name}': must be non-empty ASCII alphanumeric, '-', '_', or '.'"
+				)));
+			}
+
+			let action = actions
+				.get(action_name)
+				.expect("invariant: key comes from the same map");
+
+			if action.description.trim().is_empty() {
+				return Err(ParseError::Validation(format!(
+					"Action '{action_name}' must declare a non-empty description"
+				)));
+			}
+
+			if let Some(profile) = &action.profile
+				&& !self.profiles.contains_key(profile)
+			{
+				return Err(ParseError::Validation(format!(
+					"Action '{action_name}' references unknown profile '{profile}'"
+				)));
+			}
+
+			if let Some(scope) = &action.scope {
+				let known = self
+					.scopes
+					.as_ref()
+					.is_some_and(|scopes| scopes.contains_key(scope));
+				if !known {
+					return Err(ParseError::Validation(format!(
+						"Action '{action_name}' references unknown scope '{scope}'"
+					)));
+				}
+			}
+
+			if let Some(groups) = &action.groups {
+				let declared = self.declared_groups().ok_or_else(|| {
+					ParseError::Validation(format!(
+						"Action '{action_name}' references groups but no top-level [groups] table is declared"
+					))
+				})?;
+				for group in groups {
+					if group.trim().is_empty() {
+						return Err(ParseError::Validation(format!(
+							"Action '{action_name}' lists an empty group name"
+						)));
+					}
+					if !declared.contains_key(group) {
+						return Err(ParseError::Validation(format!(
+							"Action '{action_name}' references undeclared group '{group}'"
+						)));
+					}
+				}
+			}
+
+			if let Some(command) = &action.command {
+				let Some(program) = command.first() else {
+					return Err(ParseError::Validation(format!(
+						"Action '{action_name}' declares an empty command array"
+					)));
+				};
+				if program.trim().is_empty() {
+					return Err(ParseError::Validation(format!(
+						"Action '{action_name}' command program cannot be empty"
+					)));
+				}
+				if command.iter().any(|arg| arg.contains('\0')) {
+					return Err(ParseError::Validation(format!(
+						"Action '{action_name}' command cannot contain NUL bytes"
+					)));
+				}
+			}
+		}
+
+		Ok(())
+	}
+
 	/// Get a profile by name.
 	#[must_use]
 	pub fn get_profile(&self, name: &str) -> Option<&Profile> {
@@ -1258,10 +1356,14 @@ impl Config {
 	/// continue to inherit from the earlier one.
 	fn overlay_with(&mut self, later: Config) {
 		let inherited_require_reason = self.project.require_reason;
+		let inherited_agent_access = self.project.agent_access;
 		self.project = later.project;
 
 		if self.project.require_reason.is_none() {
 			self.project.require_reason = inherited_require_reason;
+		}
+		if self.project.agent_access.is_none() {
+			self.project.agent_access = inherited_agent_access;
 		}
 
 		for (profile_name, later_profile) in later.profiles {
@@ -1293,6 +1395,12 @@ impl Config {
 			self.scopes
 				.get_or_insert_with(HashMap::new)
 				.extend(later_scopes);
+		}
+
+		if let Some(later_actions) = later.actions {
+			self.actions
+				.get_or_insert_with(HashMap::new)
+				.extend(later_actions);
 		}
 	}
 
@@ -1776,6 +1884,77 @@ impl<'de> Deserialize<'de> for RequireReason {
 	}
 }
 
+/// Policy controlling whether coding agents may read raw secret values via
+/// `get`, `export`, or `env`, or must use `monosecret run` so secrets stay out
+/// of model context.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentAccessPolicy {
+	/// Coding agents may use all commands (subject to `require_reason`).
+	#[default]
+	Allow,
+	/// Coding agents are blocked from `get`, `export`, and `env` and must use
+	/// `monosecret run` to inject secrets into subprocesses.
+	RunOnly,
+}
+
+impl AgentAccessPolicy {
+	/// Returns the stricter of two policies (`RunOnly` dominates `Allow`).
+	#[must_use]
+	pub const fn stricter(self, other: Self) -> Self {
+		match (self, other) {
+			(Self::RunOnly, _) | (_, Self::RunOnly) => Self::RunOnly,
+			(Self::Allow, Self::Allow) => Self::Allow,
+		}
+	}
+
+	/// Parses a policy string from `MONOSECRET_AGENT_POLICY` or CLI flags.
+	#[must_use]
+	pub fn parse_str(value: &str) -> Option<Self> {
+		match value.trim().to_ascii_lowercase().as_str() {
+			"allow" => Some(Self::Allow),
+			"run_only" | "run-only" | "runonly" => Some(Self::RunOnly),
+			_ => None,
+		}
+	}
+
+	/// Canonical `snake_case` representation.
+	#[must_use]
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			Self::Allow => "allow",
+			Self::RunOnly => "run_only",
+		}
+	}
+}
+
+/// A declared secret-gated action in `[actions.<name>]`.
+///
+/// Gives developers and cloud coding agents a discoverable, value-free catalog
+/// of operations (such as `npm-publish` or `deploy`) and the profile, scope,
+/// groups, and optional default command argv each operation expects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Action {
+	/// Human- and agent-readable description of what this action does.
+	#[schemars(length(min = 1))]
+	pub description: String,
+	/// Optional profile to select when invoking this action.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub profile: Option<String>,
+	/// Optional named scope to apply when invoking this action.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub scope: Option<String>,
+	/// Optional filter groups to include when invoking this action.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub groups: Option<Vec<String>>,
+	/// Optional default command argv executed directly (without a shell) when
+	/// `monosecret run --action <name>` is invoked without a trailing command.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	#[schemars(length(min = 1))]
+	pub command: Option<Vec<String>>,
+}
+
 /// Project metadata and inheritance configuration.
 ///
 /// Contains essential project information and optional configuration inheritance.
@@ -1798,6 +1977,10 @@ pub struct Project {
 	/// via `extends`, in which case the overlay from that parent fills it in.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub require_reason: Option<RequireReason>,
+	/// Policy controlling whether coding agents may read raw secret values via
+	/// `get`/`export`/`env` (`"allow"`) or must use `monosecret run` (`"run_only"`).
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub agent_access: Option<AgentAccessPolicy>,
 }
 
 impl Default for Project {
@@ -1810,6 +1993,48 @@ impl Default for Project {
 			revision: "1.0".to_string(),
 			extends: None,
 			require_reason: None,
+			agent_access: None,
+		}
+	}
+}
+
+/// Default timeout for remote audit HTTP POSTs (milliseconds).
+const DEFAULT_REMOTE_AUDIT_TIMEOUT_MS: u64 = 3_000;
+
+/// Remote HTTP webhook sink configuration under `[audit.remote]` in
+/// `~/.config/monosecret/config.toml`.
+///
+/// Persists secret-access audit records off ephemeral cloud VMs. Credentials
+/// are referenced strictly by environment variable name — never embedded in
+/// configuration files. Non-loopback URLs must use `https://`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct RemoteAuditConfig {
+	/// Target HTTPS (or loopback HTTP for local development/tests) endpoint
+	/// receiving JSON audit events.
+	pub url: String,
+	/// Environment variable holding an optional Bearer token for `Authorization`.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub token_env: Option<String>,
+	/// Environment variable holding an optional HMAC-SHA256 key used to emit
+	/// `X-Monosecret-Signature-256: sha256=<hex>`.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub hmac_secret_env: Option<String>,
+	/// HTTP request timeout in milliseconds (default 3000 ms).
+	pub timeout_ms: u64,
+	/// When `true`, abort secret access if the remote endpoint fails to
+	/// acknowledge an audit record. Defaults to `false` (fail-open with warning).
+	pub fail_closed: bool,
+}
+
+impl Default for RemoteAuditConfig {
+	fn default() -> Self {
+		Self {
+			url: String::new(),
+			token_env: Some("MONOSECRET_AUDIT_TOKEN".to_string()),
+			hmac_secret_env: Some("MONOSECRET_AUDIT_HMAC_SECRET".to_string()),
+			timeout_ms: DEFAULT_REMOTE_AUDIT_TIMEOUT_MS,
+			fail_closed: false,
 		}
 	}
 }
@@ -1831,7 +2056,7 @@ impl Default for Project {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct AuditConfig {
-	/// Whether to record secret access. Defaults to `true`.
+	/// Whether to record secret access to the local JSON Lines log. Defaults to `true`.
 	pub enabled: bool,
 	/// Where to write the JSON Lines log. Must be an absolute path (a leading `~`
 	/// is expanded to the home directory); a relative path is rejected and
@@ -1844,6 +2069,10 @@ pub struct AuditConfig {
 	/// is truncated and restarted; no rotated backups are kept, so the log is a
 	/// rolling-by-reset record bounded to this size, not a complete history.
 	pub max_size_bytes: u64,
+	/// Optional remote HTTPS webhook sink for persisting audit records off
+	/// ephemeral cloud environments (can also be supplied via `MONOSECRET_AUDIT_URL`).
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub remote: Option<RemoteAuditConfig>,
 }
 
 impl Default for AuditConfig {
@@ -1852,11 +2081,51 @@ impl Default for AuditConfig {
 			enabled: true,
 			path: None,
 			max_size_bytes: 1_048_576,
+			remote: None,
 		}
 	}
 }
 
 impl AuditConfig {
+	/// Resolves the effective remote audit webhook configuration by combining
+	/// `[audit.remote]` with `MONOSECRET_AUDIT_URL` and
+	/// `MONOSECRET_AUDIT_FAIL_CLOSED`.
+	#[must_use]
+	pub fn effective_remote(&self) -> Option<RemoteAuditConfig> {
+		let env_url = std::env::var("MONOSECRET_AUDIT_URL")
+			.ok()
+			.map(|v| v.trim().to_string())
+			.filter(|v| !v.is_empty());
+
+		let mut cfg = match (&self.remote, env_url) {
+			(Some(existing), Some(url)) if existing.url.trim().is_empty() => {
+				let mut merged = existing.clone();
+				merged.url = url;
+				merged
+			}
+			(Some(existing), _) => existing.clone(),
+			(None, Some(url)) => {
+				RemoteAuditConfig {
+					url,
+					..RemoteAuditConfig::default()
+				}
+			}
+			(None, None) => return None,
+		};
+
+		if cfg.url.trim().is_empty() {
+			return None;
+		}
+
+		if let Ok(raw) = std::env::var("MONOSECRET_AUDIT_FAIL_CLOSED")
+			&& crate::cloud::is_truthy_env(&raw)
+		{
+			cfg.fail_closed = true;
+		}
+
+		Some(cfg)
+	}
+
 	/// The resolved on-disk path: the configured `path` (with a leading `~`
 	/// expanded to the home directory), or the default per-user audit log
 	/// location when no `path` is set.
@@ -1994,6 +2263,9 @@ pub struct Profile {
 /// what it declares instead of the entire profile.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Scope {
+	/// Optional human- and agent-readable description of what this scope is for.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub description: Option<String>,
 	/// The secret names that belong to this scope. Every name must be declared by
 	/// at least one profile; an unknown name is a configuration error.
 	pub secrets: Vec<String>,
@@ -4174,6 +4446,27 @@ pub(crate) fn is_valid_identifier(s: &str) -> bool {
 	chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
+/// Cloud coding-environment defaults under `[cloud]` in
+/// `~/.config/monosecret/config.toml`.
+///
+/// Operator/environment-level guardrails configured by `monosecret cloud init`
+/// or cloud startup scripts. Policies set here combine with `monosecret.toml`
+/// and environment variables using strictest-wins semantics so a repository
+/// cannot weaken host-level cloud restrictions.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[doc(hidden)]
+pub struct CloudConfig {
+	/// Explicit cloud environment name recorded in audit events
+	/// (e.g. `claude-cloud`, `antigravity`, `cursor-cloud`, `codex-cloud`).
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub environment: Option<String>,
+	/// Agent raw-secret access policy (`"run_only"` blocks `get`/`export`/`env`
+	/// for coding agents; `"allow"` permits them).
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub agent_access: Option<AgentAccessPolicy>,
+}
+
 /// Global user configuration for Monosecret.
 ///
 /// This configuration is stored in the user's config directory and provides
@@ -4190,6 +4483,10 @@ pub struct GlobalConfig {
 	/// [`AuditConfig::default`] (auditing on).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub audit: Option<AuditConfig>,
+	/// Cloud coding-environment attribution and guardrail configuration
+	/// (top-level `[cloud]` table).
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub cloud: Option<CloudConfig>,
 }
 
 /// Default settings in the global configuration.
@@ -4275,16 +4572,39 @@ impl GlobalConfig {
 	/// - The configuration cannot be serialized
 	#[cfg(feature = "cli")]
 	pub fn save(&self) -> Result<(), io::Error> {
-		let config_path = Self::path()?;
+		use std::io::Write;
 
-		// Ensure the parent directory exists
-		if let Some(parent) = config_path.parent() {
-			fs::create_dir_all(parent)?;
+		let config_path = Self::path()?;
+		let parent = config_path
+			.parent()
+			.filter(|p| !p.as_os_str().is_empty())
+			.unwrap_or_else(|| Path::new("."));
+
+		// Ensure the parent directory exists with private permissions on Unix.
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::DirBuilderExt;
+			fs::DirBuilder::new()
+				.recursive(true)
+				.mode(0o700)
+				.create(parent)?;
 		}
+		#[cfg(not(unix))]
+		fs::create_dir_all(parent)?;
 
 		let content = toml::to_string_pretty(self)
 			.map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-		fs::write(&config_path, content)?;
+
+		let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::PermissionsExt;
+			temp.as_file()
+				.set_permissions(fs::Permissions::from_mode(0o600))?;
+		}
+		temp.write_all(content.as_bytes())?;
+		temp.as_file().sync_all()?;
+		temp.persist(&config_path).map_err(|e| e.error)?;
 
 		Ok(())
 	}
@@ -4583,6 +4903,7 @@ mod require_reason_tests {
 				providers: None,
 				groups: None,
 				scopes: None,
+				actions: None,
 			}
 		};
 
@@ -4633,6 +4954,7 @@ mod require_reason_tests {
 			revision: "1.0".to_string(),
 			extends: None,
 			require_reason: None,
+			agent_access: None,
 		})
 		.unwrap();
 		assert!(!toml.contains("require_reason"));
@@ -4642,6 +4964,7 @@ mod require_reason_tests {
 			revision: "1.0".to_string(),
 			extends: None,
 			require_reason: Some(RequireReason::Always),
+			agent_access: None,
 		})
 		.unwrap();
 		assert_eq!(
@@ -4802,6 +5125,7 @@ mod validation_tests {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		}
 	}
 
@@ -6947,6 +7271,163 @@ TOKEN = {{ description = "Token" }}
 		assert_eq!(
 			overridden.defaults.unwrap().providers,
 			vec![ProviderRef::from("child")]
+		);
+	}
+
+	#[test]
+	fn actions_validate_profile_scope_groups_and_command() {
+		let ok: Config = toml::from_str(
+			r#"
+[project]
+name = "pkg"
+revision = "1.0"
+agent_access = "run_only"
+
+[groups]
+publish = "Publishing credentials"
+
+[profiles.ci]
+NPM_TOKEN = { description = "npm token", groups = ["publish"] }
+
+[scopes.npm-publish]
+description = "Publish packages to npm"
+secrets = ["NPM_TOKEN"]
+
+[actions.npm-publish]
+description = "Publish to npm"
+profile = "ci"
+scope = "npm-publish"
+groups = ["publish"]
+command = ["npm", "publish", "--access", "public"]
+"#,
+		)
+		.unwrap();
+		ok.validate().unwrap();
+		let manifest = ok.to_manifest();
+		assert_eq!(
+			manifest
+				.actions
+				.get("npm-publish")
+				.unwrap()
+				.command
+				.as_deref(),
+			Some(
+				&[
+					"npm".to_string(),
+					"publish".to_string(),
+					"--access".to_string(),
+					"public".to_string(),
+				][..]
+			)
+		);
+
+		let bad_scope: Config = toml::from_str(
+			r#"
+[project]
+name = "pkg"
+revision = "1.0"
+
+[profiles.ci]
+NPM_TOKEN = { description = "npm token" }
+
+[actions.npm-publish]
+description = "Publish"
+scope = "missing-scope"
+"#,
+		)
+		.unwrap();
+		let err = bad_scope.validate().unwrap_err().to_string();
+		assert!(err.contains("unknown scope 'missing-scope'"), "{err}");
+
+		let bad_profile: Config = toml::from_str(
+			r#"
+[project]
+name = "pkg"
+revision = "1.0"
+
+[profiles.ci]
+NPM_TOKEN = { description = "npm token" }
+
+[actions.npm-publish]
+description = "Publish"
+profile = "missing-profile"
+"#,
+		)
+		.unwrap();
+		let err = bad_profile.validate().unwrap_err().to_string();
+		assert!(err.contains("unknown profile 'missing-profile'"), "{err}");
+
+		let empty_cmd: Config = toml::from_str(
+			r#"
+[project]
+name = "pkg"
+revision = "1.0"
+
+[profiles.ci]
+NPM_TOKEN = { description = "npm token" }
+
+[actions.npm-publish]
+description = "Publish"
+command = []
+"#,
+		)
+		.unwrap();
+		let err = empty_cmd.validate().unwrap_err().to_string();
+		assert!(err.contains("empty command array"), "{err}");
+	}
+
+	#[test]
+	fn cloud_and_remote_audit_global_config_roundtrip() {
+		let parsed: GlobalConfig = toml::from_str(
+			r#"
+[defaults]
+provider = "onepassword+token://CloudAgents"
+profile = "ci"
+
+[cloud]
+environment = "antigravity"
+agent_access = "run_only"
+
+[audit]
+enabled = true
+
+[audit.remote]
+url = "https://audit.example.com/v1/events"
+token_env = "MONOSECRET_AUDIT_TOKEN"
+hmac_secret_env = "MONOSECRET_AUDIT_HMAC_SECRET"
+timeout_ms = 2500
+fail_closed = true
+"#,
+		)
+		.unwrap();
+
+		let cloud = parsed.cloud.expect("[cloud] parsed");
+		assert_eq!(cloud.environment.as_deref(), Some("antigravity"));
+		assert_eq!(cloud.agent_access, Some(AgentAccessPolicy::RunOnly));
+
+		let remote = parsed
+			.audit
+			.expect("[audit] parsed")
+			.remote
+			.expect("[audit.remote] parsed");
+		assert_eq!(remote.url, "https://audit.example.com/v1/events");
+		assert_eq!(remote.timeout_ms, 2500);
+		assert!(remote.fail_closed);
+	}
+
+	#[test]
+	fn policy_stricter_merges_monotonically() {
+		assert_eq!(
+			AgentAccessPolicy::Allow.stricter(AgentAccessPolicy::RunOnly),
+			AgentAccessPolicy::RunOnly
+		);
+		assert_eq!(
+			AgentAccessPolicy::RunOnly.stricter(AgentAccessPolicy::Allow),
+			AgentAccessPolicy::RunOnly
+		);
+		assert_eq!(
+			AgentAccessPolicy::Allow.stricter(AgentAccessPolicy::Allow),
+			AgentAccessPolicy::Allow
 		);
 	}
 }

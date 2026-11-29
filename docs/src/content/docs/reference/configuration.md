@@ -60,14 +60,16 @@ name = "my-app"           # Project name (required)
 revision = "1.0"          # Format version (required, must be "1.0")
 extends = ["../shared"]   # Paths to parent configs for inheritance (optional)
 require_reason = "agents" # When to require a reason for secret access (optional)
+agent_access = "run_only" # Restrict coding agents to `monosecret run` (optional)
 ```
 
-| Field            | Type                  | Required | Description                                                                                                                          |
-| ---------------- | --------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`           | string                | Yes      | Project identifier                                                                                                                   |
-| `revision`       | string                | Yes      | Format version (must be "1.0")                                                                                                       |
-| `extends`        | array[string]         | No       | Paths to parent configuration files                                                                                                  |
-| `require_reason` | `"agents"` \| boolean | No       | When secret access must supply a reason (via `--reason`, `MONOSECRET_REASON`, or the SDK's `with_reason()`). Defaults to `"agents"`. |
+| Field            | Type                      | Required | Description                                                                                                                                                      |
+| ---------------- | ------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`           | string                    | Yes      | Project identifier                                                                                                                                               |
+| `revision`       | string                    | Yes      | Format version (must be "1.0")                                                                                                                                   |
+| `extends`        | array[string]             | No       | Paths to parent configuration files                                                                                                                              |
+| `require_reason` | `"agents"` \| boolean     | No       | When secret access must supply a reason (via `--reason`, `MONOSECRET_REASON`, or the SDK's `with_reason()`). Defaults to `"agents"`.                             |
+| `agent_access`   | `"allow"` \| `"run_only"` | No       | When `"run_only"`, blocks `get`, `export`, `env`, `serve`, and programmatic SDK reads in agent/cloud sessions so secrets are injected only via `monosecret run`. |
 
 The `1.0` revision is backward compatible: newer Monosecret versions continue
 to support existing `revision = "1.0"` configurations, although they may add
@@ -494,6 +496,54 @@ A **blank** `--scope` clears an inherited scope rather than being ignored:
 profile and scrubs nothing. A blank `MONOSECRET_SCOPE` with no flag means the
 same, so a CI template that materializes an unset variable as an empty string
 cannot silently narrow a job.
+
+### [actions.*] Section (0.5+)
+
+:::note[Version compatibility]
+Added in Monosecret 0.5.0 (Monosecret extension).
+:::
+
+`[actions.<name>]` declares discoverable, secret-gated workflows that agents and
+developers can inspect with `monosecret cloud doctor` or `monosecret manifest`
+and run with `monosecret run --action <name>`.
+
+<!-- monosecret-test: validate -->
+
+```toml title="monosecret.toml"
+[project]
+name = "my-package"
+revision = "1.0"
+agent_access = "run_only"
+
+[groups]
+publish = "Publishing credentials"
+
+[profiles.ci]
+NPM_TOKEN = { description = "npm automation token", groups = ["publish"] }
+
+[scopes.npm-publish]
+description = "Publish packages to npm"
+secrets = ["NPM_TOKEN"]
+
+[actions.npm-publish]
+description = "Publish packages to the npm registry"
+profile = "ci"
+scope = "npm-publish"
+groups = ["publish"]
+command = ["npm", "publish", "--access", "public"]
+```
+
+| Field         | Type          | Required | Description                                                                                                               |
+| ------------- | ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `description` | string        | Yes      | Non-empty human- and agent-readable description of what the action does                                                   |
+| `profile`     | string        | No       | Profile selected when running `monosecret run --action <name>` (must match a declared profile)                            |
+| `scope`       | string        | No       | Scope applied when running `monosecret run --action <name>` (must match a declared `[scopes.<name>]`)                     |
+| `groups`      | array[string] | No       | Filter groups included when running `monosecret run --action <name>` (must match `[groups]`)                              |
+| `command`     | array[string] | No       | Non-empty argv vector executed directly (without shell interpolation) when `monosecret run --action` omits `-- <COMMAND>` |
+
+When `command = [...]` is set and `agent_access = "run_only"` is active in an
+agent or cloud session, overriding the pinned command with trailing `-- <other-cmd>`
+is blocked and audited.
 
 ## Complete Example
 
