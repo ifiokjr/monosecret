@@ -63,12 +63,12 @@ require_reason = "agents" # When to require a reason for secret access (optional
 agent_access = "run_only" # Restrict coding agents to `monosecret run` (optional)
 ```
 
-| Field            | Type                      | Required | Description                                                                                                                                                    |
-| ---------------- | ------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`           | string                    | Yes      | Project identifier                                                                                                                                             |
-| `revision`       | string                    | Yes      | Format version (must be "1.0")                                                                                                                                 |
-| `extends`        | array[string]             | No       | Paths to parent configuration files                                                                                                                            |
-| `require_reason` | `"agents"` \| boolean     | No       | When secret access must supply a reason (via `--reason`, `MONOSECRET_REASON`, or the SDK's `with_reason()`). Defaults to `"agents"`.                          |
+| Field            | Type                      | Required | Description                                                                                                                                                      |
+| ---------------- | ------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`           | string                    | Yes      | Project identifier                                                                                                                                               |
+| `revision`       | string                    | Yes      | Format version (must be "1.0")                                                                                                                                   |
+| `extends`        | array[string]             | No       | Paths to parent configuration files                                                                                                                              |
+| `require_reason` | `"agents"` \| boolean     | No       | When secret access must supply a reason (via `--reason`, `MONOSECRET_REASON`, or the SDK's `with_reason()`). Defaults to `"agents"`.                             |
 | `agent_access`   | `"allow"` \| `"run_only"` | No       | When `"run_only"`, blocks `get`, `export`, `env`, `serve`, and programmatic SDK reads in agent/cloud sessions so secrets are injected only via `monosecret run`. |
 
 The `1.0` revision is backward compatible: newer Monosecret versions continue
