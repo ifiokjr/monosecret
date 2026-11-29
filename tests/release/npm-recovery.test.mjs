@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -28,16 +29,27 @@ function sriOf(bytes) {
   return `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
 }
 
+function sha256Hex(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
 function makeFixture() {
   const dir = mkdtempSync(join(tmpdir(), "npm-recovery-"));
   const packages = realManifest.packages.map((entry, index) => {
-    const bytes = Buffer.from(`${entry.name}@${realManifest.version}:${index}`);
+    const payload = Buffer.from(`${entry.name}@${realManifest.version}:${index}`);
+    const bytes = gzipSync(payload);
     const tarball = join(
       dir,
       `${entry.name.replace("@", "").replace("/", "-")}-${realManifest.version}.tgz`,
     );
     writeFileSync(tarball, bytes);
-    return { name: entry.name, tarball, integrity: sriOf(bytes), bytes: bytes.byteLength };
+    return {
+      name: entry.name,
+      tarball,
+      integrity: sriOf(bytes),
+      payloadSha256: sha256Hex(payload),
+      bytes: bytes.byteLength,
+    };
   });
   const manifest = {
     ...realManifest,
@@ -196,9 +208,10 @@ test("publish skips matching packages and orders platforms before the launcher",
       `#!/usr/bin/env node
 const { readFileSync } = require("node:fs");
 const { createHash } = require("node:crypto");
+const { gunzipSync } = require("node:zlib");
 const fs = require("node:fs");
 if (process.env.NPM_RECOVERY_ARGV_LOG) fs.appendFileSync(process.env.NPM_RECOVERY_ARGV_LOG, process.argv.slice(2).join(" ") + String.fromCharCode(10));
-const payload = JSON.parse(readFileSync(process.argv[3], "utf8"));
+const payload = JSON.parse(gunzipSync(readFileSync(process.argv[3])).toString("utf8"));
 const integrity = "sha512-" + createHash("sha512").update(readFileSync(process.argv[3])).digest("base64");
 fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
   method: "POST",
@@ -209,12 +222,14 @@ fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
     );
     // The fixture tarballs are plain strings, so make each one carry its name.
     for (const item of fixture.packages) {
-      writeFileSync(
-        item.tarball,
+      const payload = Buffer.from(
         JSON.stringify({ name: item.name, version: fixture.manifest.version }),
       );
-      item.integrity = sriOf(readFileSync(item.tarball));
-      item.bytes = readFileSync(item.tarball).byteLength;
+      const bytes = gzipSync(payload);
+      writeFileSync(item.tarball, bytes);
+      item.integrity = sriOf(bytes);
+      item.payloadSha256 = sha256Hex(payload);
+      item.bytes = bytes.byteLength;
     }
     const manifest = {
       ...fixture.manifest,
@@ -263,9 +278,10 @@ test("publish treats a non-zero npm exit whose bytes landed as complete", async 
       `#!/usr/bin/env node
 const { readFileSync } = require("node:fs");
 const { createHash } = require("node:crypto");
+const { gunzipSync } = require("node:zlib");
 const fs = require("node:fs");
 if (process.env.NPM_RECOVERY_ARGV_LOG) fs.appendFileSync(process.env.NPM_RECOVERY_ARGV_LOG, process.argv.slice(2).join(" ") + String.fromCharCode(10));
-const payload = JSON.parse(readFileSync(process.argv[3], "utf8"));
+const payload = JSON.parse(gunzipSync(readFileSync(process.argv[3])).toString("utf8"));
 const integrity = "sha512-" + createHash("sha512").update(readFileSync(process.argv[3])).digest("base64");
 fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
   method: "POST",
@@ -275,12 +291,14 @@ fetch(process.env.NPM_RECOVERY_REGISTRY + "/__publish", {
       { mode: 0o755 },
     );
     for (const item of fixture.packages) {
-      writeFileSync(
-        item.tarball,
+      const payload = Buffer.from(
         JSON.stringify({ name: item.name, version: fixture.manifest.version }),
       );
-      item.integrity = sriOf(readFileSync(item.tarball));
-      item.bytes = readFileSync(item.tarball).byteLength;
+      const bytes = gzipSync(payload);
+      writeFileSync(item.tarball, bytes);
+      item.integrity = sriOf(bytes);
+      item.payloadSha256 = sha256Hex(payload);
+      item.bytes = bytes.byteLength;
     }
     const manifest = {
       ...fixture.manifest,
@@ -314,7 +332,7 @@ test("publish refuses a tarball replaced after packing", async () => {
   const fixture = makeFixture();
   const registry = await startRegistry();
   try {
-    // Same length, different bytes: only the integrity check can catch this.
+    // Same length, different bytes: the payload/gzip checks must catch it.
     writeFileSync(fixture.packages[0].tarball, "x".repeat(fixture.packages[0].bytes));
     const result = await runHelper(
       [
@@ -331,7 +349,7 @@ test("publish refuses a tarball replaced after packing", async () => {
       },
     );
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /no longer matches the reviewed integrity/);
+    assert.match(result.stderr, /(not a readable gzip stream|changed|no longer matches)/);
     assert.equal(registry.state.published.length, 0);
   } finally {
     await registry.close();
