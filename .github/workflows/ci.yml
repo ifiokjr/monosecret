@@ -355,6 +355,9 @@ jobs:
       - name: verify npm manifests reference publishable versions
         run: node scripts/npm/verify-packages.js
         shell: devenv shell -- bash -e {0}
+      - name: release verifier fixture tests
+        run: bash tests/verify-published-packages.sh
+        shell: devenv shell -- bash -e {0}
       - name: native SDK non-publishing package checks
         run: package:sdks:check
         shell: devenv shell -- bash -e {0}
