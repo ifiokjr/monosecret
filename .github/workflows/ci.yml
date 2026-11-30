@@ -357,6 +357,13 @@ jobs:
       - name: verify npm manifests reference publishable versions
         run: node scripts/npm/verify-packages.js
         shell: devenv shell -- bash -e {0}
+      # pnpm writes every tarball member as 0644 unless the publish manifest
+      # names it in `bin` or `publishConfig.executableFiles`; the on-disk chmod
+      # in build-packages.js never reaches the archive. Pack each Unix platform
+      # package and prove the extracted CLI runs.
+      - name: verify packed npm CLI is executable
+        run: node --test tests/release/npm-packed-cli.test.mjs
+        shell: devenv shell -- bash -e {0}
       - name: release verifier fixture tests
         run: bash tests/verify-published-packages.sh
         shell: devenv shell -- bash -e {0}
