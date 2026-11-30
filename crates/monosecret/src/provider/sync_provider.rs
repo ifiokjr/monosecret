@@ -331,13 +331,14 @@ mod tests {
 			},
 		];
 		let values = provider.get_many_with_modes(&requests).await.unwrap();
-		assert_eq!(values["otp"].value.expose_secret(), b"001234");
-		assert!(!values["otp"].is_cacheable());
-		assert_eq!(
-			values["standard"].value.expose_secret(),
-			b"fixture-password"
-		);
-		assert!(values["standard"].is_cacheable());
+		let otp = values.get("otp").expect("batch includes the requested OTP");
+		let standard = values
+			.get("standard")
+			.expect("batch includes the requested password");
+		assert_eq!(otp.value.expose_secret(), b"001234");
+		assert!(!otp.is_cacheable());
+		assert_eq!(standard.value.expose_secret(), b"fixture-password");
+		assert!(standard.is_cacheable());
 		assert!(
 			provider
 				.get_with_mode(password, ReadMode::Otp)
