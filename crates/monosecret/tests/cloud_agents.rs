@@ -316,6 +316,15 @@ fn run_only_policy_blocks_get_export_and_env_for_cloud_agents_and_cannot_be_weak
 	for args in [
 		vec!["--reason", "inspect", "get", "--profile", "ci", "NPM_TOKEN"],
 		vec!["--reason", "inspect", "export", "--profile", "ci"],
+		vec![
+			"--reason",
+			"inspect",
+			"export",
+			"--profile",
+			"ci",
+			"--include",
+			"NPM_TOKEN",
+		],
 		vec!["--reason", "inspect", "env", "--profile", "ci"],
 	] {
 		let out = base_cmd(home.path(), project.path())
@@ -354,8 +363,8 @@ fn run_only_policy_blocks_get_export_and_env_for_cloud_agents_and_cannot_be_weak
 		})
 		.count();
 	assert_eq!(
-		blocked_count, 3,
-		"expected 3 audited blocks in:\n{contents}"
+		blocked_count, 4,
+		"expected 4 audited blocks in:\n{contents}"
 	);
 }
 
