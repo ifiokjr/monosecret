@@ -278,6 +278,74 @@ mod tests {
 	use crate::provider::ProviderBase;
 	use crate::provider::RetryPolicy;
 
+	struct FixtureStore;
+
+	impl ProviderBase for FixtureStore {
+		fn name(&self) -> &'static str {
+			"fixture"
+		}
+
+		fn uri(&self) -> String {
+			"fixture://".into()
+		}
+	}
+
+	#[async_trait::async_trait]
+	impl AsyncProvider for FixtureStore {
+		async fn get(&self, addr: Address<'_>) -> Result<Option<SecretBytes>> {
+			match addr {
+				Address::Convention { key: "code", .. } => Ok(Some("001234".into())),
+				Address::Convention {
+					key: "password", ..
+				} => Ok(Some("fixture-password".into())),
+				_ => Ok(None),
+			}
+		}
+
+		async fn set(&self, _addr: Address<'_>, _value: &SecretBytes) -> Result<()> {
+			unreachable!()
+		}
+	}
+
+	#[tokio::test]
+	async fn otp_mode_survives_sync_and_async_provider_adapters() {
+		use std::sync::Arc;
+
+		use crate::provider::AsyncProviderAdapter;
+
+		let backend: Box<dyn AsyncProvider> = Box::new(FixtureStore);
+		let provider =
+			AsyncProviderAdapter::new(Arc::new(SyncProviderAdapter::from_async(backend)));
+		let code = Address::convention("app", "default", "code");
+		let password = Address::convention("app", "default", "password");
+		let requests = [
+			BatchReadRequest {
+				name: "standard",
+				address: password,
+				mode: ReadMode::Standard,
+			},
+			BatchReadRequest {
+				name: "otp",
+				address: code,
+				mode: ReadMode::Otp,
+			},
+		];
+		let values = provider.get_many_with_modes(&requests).await.unwrap();
+		assert_eq!(values["otp"].value.expose_secret(), b"001234");
+		assert!(!values["otp"].is_cacheable());
+		assert_eq!(
+			values["standard"].value.expose_secret(),
+			b"fixture-password"
+		);
+		assert!(values["standard"].is_cacheable());
+		assert!(
+			provider
+				.get_with_mode(password, ReadMode::Otp)
+				.await
+				.is_err()
+		);
+	}
+
 	#[derive(Default)]
 	struct ConfiguredBackend {
 		credentials: ProviderCredentials,
