@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.3](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.3) (2026-11-30)
+
+Grouped release for `monosecret`.
+
+### Features
+
+#### Add ephemeral secrets and 1Password live OTP resolution
+
+_Packages:_ 🟠 _rust:monosecret_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #117](https://github.com/ifiokjr/monosecret/pull/117)
+
+- **1Password OTP resolution (`type = "otp"`)**:
+  - Resolve live one-time password codes instead of stored `otpauth://` seeds via `op read --no-newline "op://...?attribute=otp"`, `op item get --otp`, and the `totp` field of batched `op item get --format json` responses.
+  - Detect non-`OTP` field types and missing OTP fields with clear errors, and never silently fall back to the `otpauth://` seed or `op inject` on batched or single reads.
+  - Reject `monosecret set` and `monosecret delete` on `type = "otp"` declarations so OTP seeds stay managed directly in the provider.
+- **Ephemeral on-demand secrets (`ephemeral = true`)**:
+  - Exclude `ephemeral = true` declarations from default profile resolution (`run`, `export`, `env`, `check`, `validate`, `resolve`, `import`, and typed codegen), resolving them only when explicitly named via `get`, `--include`, a `[scopes]` list, `resolve_named`, or `serve`.
+  - Add `--include` and `--group` filtering to `monosecret export` (`Secrets::export_filtered`), matching `run` and `env`.
+  - Structurally refuse caching for `ephemeral = true` and `type = "otp"` secrets at the `cache.rs` boundary (`Cacheability`, `CacheEncodeError::EphemeralSecret`, `CacheEntryStatus::RefusedEphemeral`), on `ProviderValue`, during route planning (`plan.rs`), and in cache read/write helpers (`secrets.rs`).
+
 ## [0.5.2](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.2) (2026-11-30)
 
 Grouped release for `monosecret`.
