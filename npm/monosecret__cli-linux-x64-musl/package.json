@@ -20,6 +20,9 @@
   ],
   "publishConfig": {
     "access": "public",
+    "executableFiles": [
+      "bin/monosecret"
+    ],
     "provenance": true
   },
   "repository": "https://github.com/ifiokjr/monosecret/tree/main/npm/monosecret__cli-linux-x64-musl",
