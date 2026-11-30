@@ -341,6 +341,7 @@ mod tests {
 			providers: None,
 			groups: None,
 			scopes: None,
+			actions: None,
 		}
 	}
 

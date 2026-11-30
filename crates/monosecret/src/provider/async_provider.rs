@@ -16,7 +16,7 @@ use super::ProviderCredentials;
 use super::ProviderValue;
 use super::ReadMode;
 use super::address::OwnedAddress;
-use super::reject_otp_seed;
+use super::validate_otp_code;
 use crate::MonosecretError;
 use crate::NativeAddress;
 use crate::Result;
@@ -122,7 +122,7 @@ pub trait AsyncProvider: super::ProviderBase {
 				let Some(value) = self.get_with_metadata(addr).await? else {
 					return Ok(None);
 				};
-				reject_otp_seed(self.name(), &value.value)?;
+				validate_otp_code(self.name(), &value.value)?;
 				Ok(Some(value.non_cacheable()))
 			}
 		}

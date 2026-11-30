@@ -65,24 +65,15 @@ pub struct BatchReadRequest<'a> {
 	pub mode: ReadMode,
 }
 
-/// Rejects an `otpauth://` seed URI when a live OTP code was requested.
-pub(crate) fn reject_otp_seed(provider: &str, value: &SecretBytes) -> Result<()> {
-	if let Ok(text) = std::str::from_utf8(value.expose_secret()) {
-		let trimmed = text.trim_start();
-		if trimmed.len() >= "otpauth://".len()
-			&& trimmed
-				.as_bytes()
-				.get(.."otpauth://".len())
-				.is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"otpauth://"))
-		{
-			return Err(MonosecretError::ProviderOperationFailed(format!(
-				"provider '{provider}' returned an otpauth:// seed URI instead of a live \
-				 one-time code; use a provider with native OTP support such as onepassword"
-			)));
-		}
+/// Accepts numeric OTP codes while keeping malformed values out of errors.
+pub(crate) fn validate_otp_code(source: &str, value: &SecretBytes) -> Result<()> {
+	let bytes = value.expose_secret();
+	if (6..=8).contains(&bytes.len()) && bytes.iter().all(u8::is_ascii_digit) {
+		return Ok(());
 	}
-
-	Ok(())
+	Err(MonosecretError::ProviderOperationFailed(format!(
+		"expected a 6–8 digit OTP from {source}; seed material (including otpauth:// URIs) is not accepted"
+	)))
 }
 
 /// A provider value with optional authoritative validity and revision metadata.
@@ -417,7 +408,7 @@ pub trait Provider: Send + Sync {
 				let Some(value) = self.get_with_metadata(addr)? else {
 					return Ok(None);
 				};
-				reject_otp_seed(self.name(), &value.value)?;
+				validate_otp_code(self.name(), &value.value)?;
 				Ok(Some(value.non_cacheable()))
 			}
 		}

@@ -1,6 +1,6 @@
 [package]
 name = "monosecret"
-version = "0.5.0"
+version = "0.5.2"
 edition.workspace = true
 license = "Apache-2.0"
 repository = "https://github.com/ifiokjr/monosecret/tree/main/crates/monosecret"
@@ -237,8 +237,10 @@ default = [
   "sqlite",
   "bt-pws",
 ]
+http-client = ["runtime", "dep:reqwest"]
 cli = [
   "runtime",
+  "http-client",
   "dep:clap_complete",
   "dep:clap_complete_nushell",
   "dep:is_executable",
@@ -260,31 +262,31 @@ awssm = [
   "aws-config/credentials-login",
 ]
 awsps = ["runtime", "dep:aws-config", "dep:aws-sdk-ssm"]
-vault = ["runtime", "dep:reqwest", "dep:http", "tokio/sync"]
-scaleway = ["runtime", "dep:reqwest", "dep:http"]
+vault = ["runtime", "http-client", "dep:http", "tokio/sync"]
+scaleway = ["runtime", "http-client", "dep:http"]
 # Cloudflare Secrets Store talks to the v1 REST API directly; reqwest is
 # already on transitively via other providers, but a provider should name the
 # features it uses rather than inherit them from a sibling.
-cloudflare = ["runtime", "dep:reqwest", "dep:http"]
+cloudflare = ["runtime", "http-client", "dep:http"]
 # Netlify and Vercel talk to their REST APIs directly; like `cloudflare`, each
 # names reqwest rather than inheriting it from a sibling.
-netlify = ["runtime", "dep:reqwest", "dep:http"]
-vercel = ["runtime", "dep:reqwest", "dep:http"]
+netlify = ["runtime", "http-client", "dep:http"]
+vercel = ["runtime", "http-client", "dep:http"]
 # DigitalOcean Secrets Manager and the Convex deployment API likewise call a
 # REST API directly and name reqwest themselves.
-digitalocean = ["runtime", "dep:reqwest", "dep:http"]
-convex = ["runtime", "dep:reqwest", "dep:http"]
+digitalocean = ["runtime", "http-client", "dep:http"]
+convex = ["runtime", "http-client", "dep:http"]
 # Railway talks to its GraphQL API and Pulumi to the ESC REST API; both name
 # reqwest directly, and Pulumi's ESC definitions are YAML so it names
 # serde_norway as well. Every reqwest feature also names http: the shared
 # response buffering in provider/http.rs builds an ::http::Response.
-railway = ["runtime", "dep:reqwest", "dep:http"]
-pulumi = ["runtime", "dep:reqwest", "dep:http", "dep:serde_norway"]
-openbao = ["runtime", "dep:reqwest", "dep:http", "tokio/sync"]
-infisical = ["runtime", "dep:reqwest", "dep:http", "tokio/sync"]
-doppler = ["runtime", "dep:reqwest", "dep:http"]
-setec = ["runtime", "dep:reqwest", "dep:http"]
-bt-pws = ["runtime", "dep:reqwest", "dep:http"]
+railway = ["runtime", "http-client", "dep:http"]
+pulumi = ["runtime", "http-client", "dep:http", "dep:serde_norway"]
+openbao = ["runtime", "http-client", "dep:http", "tokio/sync"]
+infisical = ["runtime", "http-client", "dep:http", "tokio/sync"]
+doppler = ["runtime", "http-client", "dep:http"]
+setec = ["runtime", "http-client", "dep:http"]
+bt-pws = ["runtime", "http-client", "dep:http"]
 bws = ["runtime"]
 bw = ["runtime", "dep:base64"]
 akv = [
@@ -295,7 +297,7 @@ akv = [
 ]
 # App Configuration connection strings use Azure Core's existing HMAC-SHA256
 # implementation, avoiding a second cryptography dependency.
-aac = ["runtime", "akv", "dep:reqwest", "dep:http", "azure_core/hmac_rust"]
+aac = ["runtime", "akv", "http-client", "dep:http", "azure_core/hmac_rust"]
 age = ["runtime", "dep:age"]
 sops = ["runtime"]
 # History entries hash with sha2, which is already included in `runtime`.

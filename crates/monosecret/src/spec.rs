@@ -257,6 +257,7 @@ impl SpecBuilder {
 				providers: None,
 				groups: None,
 				scopes: None,
+				actions: None,
 			},
 			base_dir: None,
 			root_config: None,
@@ -536,6 +537,7 @@ impl SpecBuilder {
 			.scopes
 			.get_or_insert_with(HashMap::new);
 		let scope = Scope {
+			description: None,
 			secrets: secrets.into_iter().map(Into::into).collect(),
 		};
 

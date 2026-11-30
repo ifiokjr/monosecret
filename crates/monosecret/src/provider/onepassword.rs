@@ -211,24 +211,9 @@ fn format_reference_target(vault: &str, reference: &SecretReference) -> String {
 /// stripping a single trailing transport newline and refusing empty output or
 /// raw `otpauth://` seed URIs.
 fn parse_otp_code(raw: &str, target: &str) -> Result<SecretBytes> {
-	let code = raw.trim_end_matches(['\r', '\n']);
-	let trimmed = code.trim();
-	if trimmed.is_empty() {
-		return Err(MonosecretError::ProviderOperationFailed(format!(
-			"1Password returned an empty one-time password for {target}"
-		)));
-	}
-	if trimmed.len() >= "otpauth://".len()
-		&& trimmed
-			.as_bytes()
-			.get(.."otpauth://".len())
-			.is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"otpauth://"))
-	{
-		return Err(MonosecretError::ProviderOperationFailed(format!(
-			"1Password returned an otpauth:// seed URI instead of a live one-time password for {target}"
-		)));
-	}
-	Ok(SecretBytes::from_utf8(code))
+	let value = SecretBytes::from_utf8(raw.trim_end_matches(['\r', '\n']));
+	super::validate_otp_code(target, &value)?;
+	Ok(value)
 }
 
 /// Collision-resistant framing around each `op inject` expression.
@@ -485,13 +470,13 @@ impl TryFrom<&ProviderUrl> for OnePasswordConfig {
 /// * `true` - Running on WSL2
 /// * `false` - Not running on WSL2 or unable to determine
 #[cfg(target_os = "linux")]
-fn is_wsl2() -> bool {
+pub(crate) fn is_wsl2() -> bool {
 	std::fs::read_to_string("/proc/sys/kernel/osrelease")
 		.is_ok_and(|content| content.trim().ends_with("-microsoft-standard-WSL2"))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn is_wsl2() -> bool {
+pub(crate) fn is_wsl2() -> bool {
 	false
 }
 
@@ -618,13 +603,7 @@ impl OnePasswordProvider {
 	///
 	/// * `config` - The configuration for the provider
 	pub fn new(config: OnePasswordConfig) -> Self {
-		let op_command = std::env::var("MONOSECRET_OPCLI_PATH").unwrap_or_else(|_| {
-			if is_wsl2() {
-				"op.exe".to_string()
-			} else {
-				"op".to_string()
-			}
-		});
+		let op_command = crate::cloud::resolve_op_command(is_wsl2(), false);
 		Self {
 			config,
 			op_command,
@@ -5311,6 +5290,16 @@ mod tests {
 			"OTP values must be marked non-cacheable"
 		);
 		assert_eq!(calls.lock().unwrap().len(), 1);
+	}
+
+	#[test]
+	fn otp_output_must_be_a_numeric_code() {
+		for raw in ["FAKEBASE32SEEDAA", "123456789", "12 456", "12345"] {
+			assert!(parse_otp_code(raw, "fixture").is_err());
+		}
+		for raw in ["001234", "01234567\r\n"] {
+			assert!(parse_otp_code(raw, "fixture").is_ok());
+		}
 	}
 
 	#[test]

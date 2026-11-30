@@ -960,7 +960,7 @@ reads from a file.
 Run a command with secrets injected as environment variables.
 
 ```bash
-$ monosecret run [OPTIONS] -- <COMMAND>
+$ monosecret run [OPTIONS] [--action <ACTION>] [-- <COMMAND>]
 ```
 
 **Options:**
@@ -970,6 +970,7 @@ $ monosecret run [OPTIONS] -- <COMMAND>
 - `-S, --scope <SCOPE>` - Inject only a `[scopes]` subset of the profile (Monosecret 0.2+)
 - `--include <KEY>` - Ad-hoc secret names to include (repeatable or comma-separated; Monosecret extension)
 - `--group <GROUP>` - Declared secret groups to include (repeatable or comma-separated; Monosecret extension)
+- `-A, --action <ACTION>` - Declared `[actions.<name>]` entry selecting profile, scope, groups, keys, and optional pinned `command` argv (Monosecret 0.5+; Monosecret extension)
 - `--config-env <inherit|clear>` - Preserve or remove the five `MONOSECRET_*` configuration overrides from the child environment; defaults to `inherit` (Monosecret 0.5.0+)
 
 **Examples:**
@@ -977,6 +978,9 @@ $ monosecret run [OPTIONS] -- <COMMAND>
 ```bash
 # Run npm with secrets available as environment variables
 $ monosecret run --profile production -- npm run deploy
+
+# Run a declared [actions.<name>] entry using its pinned command array
+$ monosecret run --action npm-publish --reason "Publish @org/pkg v0.1.0"
 
 # Verify secrets are injected (values are automatically redacted in 0.5.0+)
 $ monosecret run -- env | grep DATABASE_URL
@@ -989,6 +993,16 @@ $ monosecret run --scope api -- ./api-server
 # Ad-hoc and composable group filtering (Monosecret extension)
 $ monosecret run --group db,auth --include EXTRA_KEY -- ./worker
 ```
+
+When `--action` names an entry in `[actions]` with a `command = [...]` array,
+omitting `-- <COMMAND>` executes that pinned command directly. Under
+`agent_access = "run_only"`, overriding a pinned `action.command` with trailing
+`-- <other-cmd>` is blocked and recorded in the audit log. Monosecret also
+scrubs control variables (`OP_SERVICE_ACCOUNT_TOKEN`, `MONOSECRET_AUDIT_TOKEN`,
+`MONOSECRET_AUDIT_HMAC_SECRET`, `MONOSECRET_OP_DOWNLOAD_BASE_URL`,
+`MONOSECRET_AUTO_INSTALL_PROVIDERS`, and `MONOSECRET_MANAGED_BIN_DIR`) from the
+spawned child environment unless explicitly declared as a secret in the active
+scope/profile.
 
 Monosecret 0.2+ can securely request a declared missing value before the child
 starts. The selected provider normally saves the answer; choose `null` when it
@@ -1370,14 +1384,59 @@ use ~/.config/nushell/completions-monosecret.nu *
 
 Regenerate that file after upgrading Monosecret.
 
+### cloud (0.5+)
+
+:::note[Version compatibility]
+Added in Monosecret 0.5.0 (Monosecret extension).
+:::
+
+Bootstrap, diagnose, and manage cloud coding environments (Claude Code Cloud,
+Antigravity, Cursor Cloud, OpenAI Codex Cloud).
+
+```bash
+$ monosecret cloud init [OPTIONS]
+$ monosecret cloud doctor [--json]
+$ monosecret cloud install-op [--version <VER>] [--sha256 <HEX>] [--allow-unverified]
+```
+
+- `init` configures `~/.config/monosecret/config.toml` with cloud environment
+  attribution (`--env`), default provider (`--provider` / `--vault`), default
+  profile (`--profile`), remote HTTPS audit webhook (`--audit-url`,
+  `--audit-fail-closed`), agent access policy (`--agent-access <run_only|allow>`,
+  with `--agent-policy` accepted as an alias), and optional `--install-op`
+  (`--op-version`, `--op-sha256`, `--allow-unverified`). Initial creation
+  defaults `agent_access` to `run_only`; re-running `init` preserves an existing
+  `agent_access` unless `--agent-access` is explicitly passed.
+- `doctor` emits a value-free diagnostic report (`policies.agentAccess`,
+  `policies.outputRedaction: "always"`, `audit`, `onepassword`, `project.scopes`,
+  `project.actions`, and `warnings`).
+- `install-op` downloads the official AgileBits 1Password CLI (`op`) zip archive
+  over HTTPS (with redirect validation and a 64 MiB download cap) into
+  `~/.local/share/monosecret/bin/op`. Custom `MONOSECRET_OP_DOWNLOAD_BASE_URL`
+  mirrors require `--sha256` / `MONOSECRET_OP_SHA256` unless `--allow-unverified`
+  is explicitly passed.
+
+See [Cloud Agent Environments](/guides/cloud-agents/) for full recipes.
+
 ## Environment Variables
 
-| Variable              | Description                                       |
-| --------------------- | ------------------------------------------------- |
-| `MONOSECRET_PROFILE`  | Default profile to use                            |
-| `MONOSECRET_PROVIDER` | Default provider to use                           |
-| `MONOSECRET_FILE`     | Path to `monosecret.toml` (same as `--file`)      |
-| `MONOSECRET_REASON`   | Reason for accessing secrets (same as `--reason`) |
+| Variable                            | Description                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| `MONOSECRET_PROFILE`                | Default profile to use                                                               |
+| `MONOSECRET_PROVIDER`               | Default provider to use                                                              |
+| `MONOSECRET_FILE`                   | Path to `monosecret.toml` (same as `--file`)                                         |
+| `MONOSECRET_REASON`                 | Reason for accessing secrets (same as `--reason`)                                    |
+| `MONOSECRET_CLOUD_ENV`              | Explicit cloud environment label recorded in audit logs                              |
+| `MONOSECRET_AGENT_POLICY`           | Floor for agent access policy (`run_only` or `allow`; strictest wins)                |
+| `MONOSECRET_AUDIT_URL`              | Remote `https://` (or loopback `http://`) webhook URL for audit events               |
+| `MONOSECRET_AUDIT_TOKEN`            | Optional Bearer token sent to `MONOSECRET_AUDIT_URL`                                 |
+| `MONOSECRET_AUDIT_HMAC_SECRET`      | Optional HMAC-SHA256 signing key (`X-Monosecret-Signature-256`)                      |
+| `MONOSECRET_AUDIT_FAIL_CLOSED`      | Set to `true` to block secret execution if remote audit delivery fails               |
+| `MONOSECRET_AUTO_INSTALL_PROVIDERS` | Set to `1`/`true` to install missing managed provider CLIs (`op`) on demand          |
+| `MONOSECRET_OP_VERSION`             | Pin version for `monosecret cloud install-op`                                        |
+| `MONOSECRET_OP_SHA256`              | Expected SHA-256 hex digest for `monosecret cloud install-op`                        |
+| `MONOSECRET_OP_DOWNLOAD_BASE_URL`   | Mirror base URL for `op` archives (requires `--sha256` unless `--allow-unverified`)  |
+| `MONOSECRET_MANAGED_BIN_DIR`        | Override managed provider binary directory (default `~/.local/share/monosecret/bin`) |
 
 ## Quick Start Workflow
 

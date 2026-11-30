@@ -53,6 +53,7 @@ name = "schema-test"
 revision = "1.0"
 extends = []
 require_reason = "agents"
+agent_access = "run_only"
 [defaults]
 providers = ["local"]
 [providers]
@@ -89,7 +90,13 @@ default = "production"
 [profiles.production]
 TOKEN = { generate = true, type = "hex" }
 [scopes.api]
+description = "API runtime credentials"
 secrets = ["TOKEN"]
+[actions.publish]
+description = "Publish package using scoped token"
+profile = "production"
+scope = "api"
+command = ["npm", "publish", "--access", "public"]
 "#;
 	// Exercise the actual TOML deserializer as well as the editor schema.
 	let _: Config = toml::from_str(document).unwrap();
@@ -209,7 +216,22 @@ fn config_schemas_cover_user_syntax_and_share_provider_definitions() {
 				"local": "dotenv://.env",
 				"vault": {"uri": "vault://secret", "credentials": {"token": "env"}}
 			}},
-			"audit": {"enabled": false, "path": "~/audit.log", "max_size_bytes": 1024}
+			"audit": {
+				"enabled": true,
+				"path": "~/audit.log",
+				"max_size_bytes": 1024,
+				"remote": {
+					"url": "https://audit.example.com/v1/events",
+					"token_env": "MONOSECRET_AUDIT_TOKEN",
+					"hmac_secret_env": "MONOSECRET_AUDIT_HMAC_SECRET",
+					"fail_closed": true,
+					"timeout_ms": 5000
+				}
+			},
+			"cloud": {
+				"environment": "claude-cloud",
+				"agent_access": "run_only"
+			}
 		}),
 	);
 }

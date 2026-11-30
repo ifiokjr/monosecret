@@ -161,7 +161,7 @@ pub use traits::ProviderValue;
 pub use traits::ReadMode;
 #[cfg(test)]
 pub(crate) use traits::get_each;
-pub(crate) use traits::reject_otp_seed;
+pub(crate) use traits::validate_otp_code;
 
 /// Validates a value at a provider boundary that only accepts text.
 pub(crate) fn require_utf8<'a>(

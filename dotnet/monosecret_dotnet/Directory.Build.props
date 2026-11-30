@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    Keep build outputs out of the source tree.
+
+    `dotnet pack` used to build into src/Monosecret/bin/Release, which holds
+    tracked release artifacts, so running the packaging check rewrote committed
+    binaries and made the pre-push hook fail with "files were modified by this
+    hook". ArtifactsPath is the SDK's supported way to redirect every build and
+    intermediate output into one ignored directory (target/ is gitignored).
+  -->
+  <PropertyGroup>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)../../target/dotnet-artifacts</ArtifactsPath>
+  </PropertyGroup>
+
+  <!--
+    ArtifactsPath moves BaseOutputPath and BaseIntermediateOutputPath outside
+    the project, so the SDK's implicit exclusions no longer cover the old bin/
+    and obj/ directories. Exclude them explicitly: a stale generated file such
+    as obj/Release/net8.0/Monosecret.AssemblyInfo.cs would otherwise be picked up
+    by the default **/*.cs glob and compiled a second time.
+  -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>
