@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.4](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.4) (2026-11-30)
+
+Grouped release for `monosecret`.
+
+### Fixes
+
+#### Ship executable npm CLI binaries
+
+_Packages:_ 🟢 _@monosecret/cli_, 🟢 _@monosecret/cli-darwin-arm64_, 🟢 _@monosecret/cli-darwin-x64_, 🟢 _@monosecret/cli-linux-arm64-gnu_, 🟢 _@monosecret/cli-linux-arm64-musl_, 🟢 _@monosecret/cli-linux-x64-gnu_, 🟢 _@monosecret/cli-linux-x64-musl_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #128](https://github.com/ifiokjr/monosecret/pull/128)
+
+The 0.5.x platform tarballs stored `bin/monosecret` as mode 0644, so
+`@monosecret/cli` found the native binary and then failed with
+`spawnSync ... EACCES` on macOS and Linux. pnpm packs every member as 0644
+unless the publish manifest names it in `bin` or
+`publishConfig.executableFiles`; the chmod in `build-packages.js` only reached
+the staging copy that npm's older packer preserved.
+
+Declare `bin/monosecret` in `publishConfig.executableFiles` for every Unix
+platform package, and pack each one in CI to check the archive mode and run the
+extracted CLI.
+
 ## [0.5.3](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.3) (2026-11-30)
 
 Grouped release for `monosecret`.
