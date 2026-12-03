@@ -15,9 +15,9 @@ postgres = ["leptoskit_db/postgres", "leptoskit_rpc/postgres"]
 [dependencies]
 hex = "0.4"
 hmac = "0.12"
-leptoskit_axum = "0.3.0"
-leptoskit_db = "0.3.0"
-leptoskit_rpc = { version = "0.3.0", default-features = false, features = [
+leptoskit_axum = "0.4.0"
+leptoskit_db = "0.4.0"
+leptoskit_rpc = { version = "0.4.0", default-features = false, features = [
   "server",
 ] }
 serde = { version = "1.0", features = ["derive"] }
