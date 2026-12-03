@@ -1,18 +1,18 @@
 # Monosecret Cloud Audit Receiver (`leptoskit`)
 
-A standalone Rust audit receiver for Monosecret's remote audit webhook (`[audit.remote]` / `MONOSECRET_AUDIT_URL`), built directly on published [`leptoskit`](https://github.com/leptoskit/leptoskit) `v0.3.0` primitives instead of a custom Worker implementation.
+A standalone Rust audit receiver for Monosecret's remote audit webhook (`[audit.remote]` / `MONOSECRET_AUDIT_URL`), built directly on published [`leptoskit`](https://github.com/leptoskit/leptoskit) `v0.4.0` primitives instead of a custom Worker implementation.
 
 ## LeptosKit Primitives Used
 
-- **`leptoskit_axum` (`0.3.0`)**:
+- **`leptoskit_axum` (`0.4.0`)**:
   - `Readiness` (`GET /healthz` and `GET /readyz` probes with a `"migrations"` readiness gate).
   - `GracefulShutdown::new().readiness(&readiness)` to fail `/readyz` on `SIGTERM` before draining in-flight connections via `serve_listener_with`.
   - Re-exported `axum`, `tokio`, `tower`, and `tower_http` (`RequestBodyLimitLayer` capped at 128 KiB).
-- **`leptoskit_db` (`0.3.0`)**:
+- **`leptoskit_db` (`0.4.0`)**:
   - `#[table(name = "monosecret_audit_events", public, ...)]` defining an append-only schema (`AuditEventRecord`, `NewAuditEventRecord`, `PublicAuditEventRecord`) with no `update` or `delete` paths and no cascading foreign keys.
   - `migrations!("migrations")` + `db.migrate(MIGRATIONS)` for checksum-verified startup migrations.
   - `Db::connect_with(..., PoolOptions)` supporting both SQLite (`default`) and PostgreSQL (`--no-default-features --features postgres`).
-- **`leptoskit_rpc` (`0.3.0`)**:
+- **`leptoskit_rpc` (`0.4.0`)**:
   - `#[rpc::query]` (`list_audit_events`) automatically exposed at `POST /api/list_audit_events` via `leptoskit_rpc::server::Server`.
 
 ## Endpoints
@@ -121,7 +121,7 @@ CREATE INDEX "monosecret_audit_events_action_outcome_idx" ON "monosecret_audit_e
    lk deploy
    ```
 
-4. On LeptosKit `main` (post-v0.3.0 `leptoskit_axum::service` / `[services.<name>]`), you can also co-locate this crate inside an existing LeptosKit app as `[services.audit]` so `lk dev` and `lk deploy` supervise it automatically alongside your web server.
+4. On LeptosKit 0.4.0 and later (`leptoskit_axum::service` / `[services.<name>]`), you can also co-locate this crate inside an existing LeptosKit app as `[services.audit]` so `lk dev` and `lk deploy` supervise it automatically alongside your web server.
 
 ## Testing
 

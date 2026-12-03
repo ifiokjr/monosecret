@@ -186,7 +186,7 @@ and `Authorization: Bearer <token>`.
 ### Monosecret Cloud Audit Receiver (`leptoskit`)
 
 A standalone Rust audit receiver built on [`leptoskit`](https://github.com/leptoskit/leptoskit)
-(`v0.3.0`) primitives is included in
+(`v0.4.0`) primitives is included in
 [`examples/audit-receiver/`](https://github.com/ifiokjr/monosecret/tree/main/examples/audit-receiver):
 
 - **`leptoskit_axum`**: provides `/healthz` and `/readyz` readiness probes,
