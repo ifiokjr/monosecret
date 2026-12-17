@@ -10,7 +10,7 @@ A standalone Rust audit receiver for Monosecret's remote audit webhook (`[audit.
   - Re-exported `axum`, `tokio`, `tower`, and `tower_http` (`RequestBodyLimitLayer` capped at 128 KiB).
 - **`leptoskit_db` (`0.5.1`)**:
   - `#[table(name = "monosecret_audit_events", public, ...)]` defining an append-only schema (`AuditEventRecord`, `NewAuditEventRecord`, `PublicAuditEventRecord`) with no `update` or `delete` paths and no cascading foreign keys.
-  - `migrations!("migrations")` + `db.migrate(MIGRATIONS)` for checksum-verified startup migrations.
+  - `migrations!("migrations")` / `migrations!("migrations-postgres")` selected by `db.dialect()` with `db.migrate(...)` for checksum-verified dialect-specific startup migrations.
   - `Db::connect_with(..., PoolOptions)` supporting both SQLite (`default`) and PostgreSQL (`--no-default-features --features postgres`).
 - **`leptoskit_rpc` (`0.5.1`)**:
   - `#[rpc::query]` (`list_audit_events`) automatically exposed at `POST /api/list_audit_events` via `leptoskit_rpc::server::Server`.
@@ -68,47 +68,35 @@ Enable the `postgres` feature when deploying against managed PostgreSQL:
 cargo build --release --no-default-features --features postgres
 ```
 
-And apply the PostgreSQL DDL equivalent to `migrations/0001_audit_events/migration.sql`:
+`migrations/` holds the embedded SQLite migration and `migrations-postgres/` holds the embedded PostgreSQL migration; both mirror the `AuditEventRecord` table. Startup connects to `DATABASE_URL`, selects the migration set for `db.dialect()`, applies pending migrations in a transaction, records their checksums in `_leptoskit_migrations`, and only then passes the `"migrations"` readiness check. If a migration fails, startup fails and `/readyz` stays unavailable. Do not apply DDL manually.
 
-```sql
-CREATE TABLE "monosecret_audit_events" (
-	"id" uuid NOT NULL,
-	"event_id" varchar(128) NOT NULL CHECK (char_length("event_id") >= 1),
-	"schema_version" integer NOT NULL CHECK ("schema_version" >= 1),
-	"ts" varchar(64) NOT NULL,
-	"session_id" varchar(128) NOT NULL,
-	"seq" bigint NOT NULL,
-	"action" varchar(64) NOT NULL,
-	"outcome" varchar(64) NOT NULL,
-	"project" varchar(128) NOT NULL,
-	"profile" varchar(128) NOT NULL,
-	"scope" varchar(128),
-	"declared_action" varchar(128),
-	"secret_key" varchar(256),
-	"command" varchar(512),
-	"provider" varchar(512),
-	"error_kind" varchar(128),
-	"cloud_env" varchar(64),
-	"repo" varchar(256),
-	"branch" varchar(256),
-	"hostname" varchar(256),
-	"actor_user" varchar(128),
-	"actor_agent" varchar(64),
-	"actor_is_agent" boolean NOT NULL,
-	"prev_sha" varchar(128),
-	"event_sha" varchar(128),
-	"client_version" varchar(64),
-	"raw_event" jsonb NOT NULL,
-	"received_at" timestamptz NOT NULL DEFAULT now(),
-	CONSTRAINT "monosecret_audit_events_pkey" PRIMARY KEY ("id")
-);
-
-CREATE UNIQUE INDEX "monosecret_audit_events_event_id_key" ON "monosecret_audit_events" ("event_id");
-CREATE INDEX "monosecret_audit_events_cloud_env_ts_idx" ON "monosecret_audit_events" ("cloud_env", "ts");
-CREATE INDEX "monosecret_audit_events_project_ts_idx" ON "monosecret_audit_events" ("project", "ts");
-CREATE INDEX "monosecret_audit_events_session_id_seq_idx" ON "monosecret_audit_events" ("session_id", "seq");
-CREATE INDEX "monosecret_audit_events_action_outcome_idx" ON "monosecret_audit_events" ("action", "outcome");
+```bash
+export DATABASE_URL="postgres://user:password@host:5432/database"
+export AUDIT_INGEST_TOKEN="replace-me"
+cargo run --release --no-default-features --features postgres
 ```
+
+### Upgrading Existing Databases
+
+- **SQLite**: Keep the existing database file and restart with the new binary; pending embedded migrations run automatically. The embedded SQLite migration checksum is unchanged.
+- **PostgreSQL created by this receiver**: Keep `DATABASE_URL` and restart; pending embedded migrations run automatically.
+- **PostgreSQL initialized with the old manual README DDL**: There is a `monosecret_audit_events` table but no migration history. Startup fails closed (migration `0001_audit_events` fails because `monosecret_audit_events` already exists) and rolls the migration back without dropping or overwriting existing rows. Do not drop the table or make the migration ignore conflicts. Back up first, verify the existing table and indexes match `migrations-postgres/0001_audit_events/migration.sql`, then record the baseline migration explicitly:
+
+  1. Start the receiver once so it creates the empty `_leptoskit_migrations` table and fails closed before modifying `monosecret_audit_events`.
+  2. After verifying the schema match, compute the checksum of the embedded PostgreSQL SQL and insert the baseline record:
+
+     ```bash
+     sha256sum migrations-postgres/0001_audit_events/migration.sql
+     ```
+
+     ```sql
+     INSERT INTO "_leptoskit_migrations" ("name", "checksum", "applied_at")
+     VALUES ('0001_audit_events', '<sha256 from the command above>', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
+     ```
+
+  3. Restart the receiver and confirm `/readyz` returns `200`.
+
+  If the existing schema does not match the migration exactly, migrate the data to a fresh database instead; do not drop or rewrite the live table.
 
 ## Deploying with LeptosKit Cloud
 
@@ -127,5 +115,14 @@ CREATE INDEX "monosecret_audit_events_action_outcome_idx" ON "monosecret_audit_e
 
 ```bash
 cargo test --manifest-path examples/audit-receiver/Cargo.toml
+cargo test --manifest-path examples/audit-receiver/Cargo.toml --no-default-features --features postgres
 cargo clippy --manifest-path examples/audit-receiver/Cargo.toml --all-targets -- -D warnings
+```
+
+The opt-in real PostgreSQL regression test runs only when `MONOSECRET_AUDIT_TEST_DATABASE_URL` points at an empty, disposable local database (loopback host; the test refuses non-local URLs and refuses to touch an existing audit schema or migration history):
+
+```bash
+MONOSECRET_AUDIT_TEST_DATABASE_URL="postgres://postgres@127.0.0.1:5432/audit_test" \
+  cargo test --manifest-path examples/audit-receiver/Cargo.toml \
+  --no-default-features --features postgres postgres_startup_replay_and_readback
 ```
