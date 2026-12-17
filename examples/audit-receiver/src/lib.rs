@@ -894,6 +894,129 @@ mod tests {
 		serde_json::from_slice(&bytes).expect("parse json response")
 	}
 
+	async fn assert_signed_ingest_replay_and_readback(
+		router: &Router,
+		db: &Db,
+		secret: &[u8],
+		event_id: &str,
+		cloud_env: &str,
+	) {
+		let router = Router::clone(router);
+		let body = sample_event_json(event_id, cloud_env);
+		let signature = sign_payload(secret, &body);
+
+		// First delivery (using rotated second token) is persisted.
+		let first = router
+			.clone()
+			.oneshot(
+				Request::post("/v1/events")
+					.header("content-type", "application/json")
+					.header("authorization", "Bearer test-token-2")
+					.header(SIGNATURE_HEADER, &signature)
+					.body(Body::from(body.clone()))
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(first.status(), StatusCode::ACCEPTED);
+		let first_json: IngestResponse =
+			serde_json::from_value(read_body(first).await).expect("ingest response");
+		assert!(first_json.accepted);
+		assert!(!first_json.deduplicated);
+		assert_eq!(first_json.event_id, event_id);
+
+		// Replay of the same event_id returns 202 with deduplicated = true.
+		let replay = router
+			.clone()
+			.oneshot(
+				Request::post("/v1/events")
+					.header("content-type", "application/json")
+					.header("authorization", "Bearer test-token-1")
+					.header(SIGNATURE_HEADER, &signature)
+					.body(Body::from(body))
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(replay.status(), StatusCode::ACCEPTED);
+		let replay_json: IngestResponse =
+			serde_json::from_value(read_body(replay).await).expect("replay response");
+		assert!(replay_json.accepted);
+		assert!(replay_json.deduplicated);
+		assert_eq!(replay_json.record_id, first_json.record_id);
+		assert_eq!(AuditEventRecord::query().count(db).await.expect("count"), 1);
+
+		// Query via REST GET /v1/events?cloud_env=<cloud_env>.
+		let rest_path = format!("/v1/events?cloud_env={cloud_env}");
+		let rest_resp = router
+			.clone()
+			.oneshot(
+				Request::get(rest_path)
+					.header("authorization", "Bearer test-token-1")
+					.body(Body::empty())
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(rest_resp.status(), StatusCode::OK);
+		let rest_list: EventsListResponse =
+			serde_json::from_value(read_body(rest_resp).await).expect("list response");
+		assert_eq!(rest_list.count, 1);
+		let first_row = rest_list.events.first().expect("one row");
+		assert_eq!(first_row.event_id, event_id);
+		assert_eq!(first_row.cloud_env.as_deref(), Some(cloud_env));
+		assert_eq!(first_row.declared_action.as_deref(), Some("deploy-preview"));
+
+		// Filter mismatch returns empty list.
+		let empty_rest = router
+			.clone()
+			.oneshot(
+				Request::get("/v1/events?cloud_env=antigravity")
+					.header("authorization", "Bearer test-token-1")
+					.body(Body::empty())
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(empty_rest.status(), StatusCode::OK);
+		let empty_list: EventsListResponse =
+			serde_json::from_value(read_body(empty_rest).await).expect("empty list");
+		assert_eq!(empty_list.count, 0);
+
+		let rpc_body =
+			serde_json::to_vec(&json!({ "cloud_env": cloud_env })).expect("serialize rpc request");
+
+		// Unauthenticated leptoskit_rpc POST /api/list_audit_events is rejected with 401.
+		let rpc_unauth = router
+			.clone()
+			.oneshot(
+				Request::post("/api/list_audit_events")
+					.header("content-type", "application/json")
+					.body(Body::from(rpc_body.clone()))
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(rpc_unauth.status(), StatusCode::UNAUTHORIZED);
+
+		// Authenticated leptoskit_rpc POST /api/list_audit_events succeeds with 200.
+		let rpc_resp = router
+			.oneshot(
+				Request::post("/api/list_audit_events")
+					.header("content-type", "application/json")
+					.header("authorization", "Bearer test-token-1")
+					.body(Body::from(rpc_body))
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(rpc_resp.status(), StatusCode::OK);
+		let rpc_rows: Vec<PublicAuditEventRecord> =
+			serde_json::from_value(read_body(rpc_resp).await).expect("rpc response");
+		assert_eq!(rpc_rows.len(), 1);
+		assert_eq!(rpc_rows.first().expect("rpc row").event_id, event_id);
+	}
+
 	#[tokio::test]
 	async fn selects_dialect_migrations_and_preserves_sqlite_checksum() {
 		let db = Db::connect("sqlite::memory:")
@@ -993,46 +1116,166 @@ mod tests {
 	#[cfg(feature = "postgres")]
 	const POSTGRES_TEST_DATABASE_URL_ENV: &str = "MONOSECRET_AUDIT_TEST_DATABASE_URL";
 
-	#[cfg(feature = "postgres")]
-	fn opt_in_local_postgres_test_database_url() -> Option<String> {
-		let raw = std::env::var(POSTGRES_TEST_DATABASE_URL_ENV).ok()?;
-		let url = raw.trim();
-		if url.is_empty() {
-			return None;
+	fn parse_local_postgres_test_database_url(raw: &str) -> Result<String, &'static str> {
+		if raw.is_empty() {
+			return Err("test database URL must not be empty");
 		}
-		let rest = url
+		if raw.chars().any(|c| c.is_whitespace() || c.is_control()) {
+			return Err("test database URL must not contain whitespace or control characters");
+		}
+		let rest = raw
 			.strip_prefix("postgres://")
-			.or_else(|| url.strip_prefix("postgresql://"))
-			.unwrap_or_else(|| {
-				panic!(
-					"{POSTGRES_TEST_DATABASE_URL_ENV} must be a postgres:// or postgresql:// URL"
-				)
-			});
-		let authority = rest.split('/').next().unwrap_or_default();
-		let host_port = authority
-			.rsplit_once('@')
-			.map_or(authority, |(_, host)| host);
-		let host = host_port.strip_prefix('[').map_or_else(
-			|| host_port.split(':').next().unwrap_or_default(),
-			|bracketed| bracketed.split(']').next().unwrap_or_default(),
-		);
-		assert!(
-			host.eq_ignore_ascii_case("localhost") || matches!(host, "127.0.0.1" | "::1"),
-			"{POSTGRES_TEST_DATABASE_URL_ENV} must target a disposable local PostgreSQL database, \
-			 got host `{host}`"
-		);
-		Some(url.to_owned())
+			.or_else(|| raw.strip_prefix("postgresql://"))
+			.ok_or("test database URL must use postgres:// or postgresql://")?;
+		if rest.contains('?') || rest.contains('#') {
+			return Err("test database URL must not contain query parameters or fragments");
+		}
+		let (before_path, database) = rest
+			.split_once('/')
+			.ok_or("test database URL must include a database name")?;
+		if database.is_empty()
+			|| !database
+				.chars()
+				.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+		{
+			return Err("test database name must be a single ASCII identifier");
+		}
+		if before_path.contains(',') {
+			return Err("test database URL must target a single host");
+		}
+		let authority = match before_path.rsplit_once('@') {
+			Some((userinfo, authority)) => {
+				if userinfo.is_empty() || userinfo.contains('@') {
+					return Err("test database URL has invalid credentials");
+				}
+				authority
+			}
+			None => before_path,
+		};
+		let port = if let Some(bracketed) = authority.strip_prefix('[') {
+			let (host, remainder) = bracketed
+				.split_once(']')
+				.ok_or("test database URL has an invalid bracketed host")?;
+			if host != "::1" {
+				return Err("test database URL host must be 127.0.0.1, localhost, or [::1]");
+			}
+			remainder
+				.strip_prefix(':')
+				.ok_or("test database URL must include host and port")?
+		} else {
+			let (host, port) = authority
+				.rsplit_once(':')
+				.ok_or("test database URL must include host and port")?;
+			if !matches!(host, "127.0.0.1" | "localhost") {
+				return Err("test database URL host must be 127.0.0.1, localhost, or [::1]");
+			}
+			port
+		};
+		if port.is_empty()
+			|| port.starts_with('0')
+			|| !port.bytes().all(|byte| byte.is_ascii_digit())
+		{
+			return Err("test database URL port must be an integer from 1 to 65535");
+		}
+		if port.parse::<u16>().is_err() {
+			return Err("test database URL port must be an integer from 1 to 65535");
+		}
+		Ok(raw.to_owned())
+	}
+
+	#[cfg(feature = "postgres")]
+	fn opt_in_local_postgres_test_database_url() -> Result<Option<String>, &'static str> {
+		match std::env::var(POSTGRES_TEST_DATABASE_URL_ENV) {
+			Ok(raw) if raw.is_empty() => Ok(None),
+			Ok(raw) => parse_local_postgres_test_database_url(&raw).map(Some),
+			Err(std::env::VarError::NotPresent) => Ok(None),
+			Err(std::env::VarError::NotUnicode(_)) => Err("test database URL must be valid UTF-8"),
+		}
+	}
+
+	#[test]
+	fn postgres_test_database_url_accepts_only_strict_local_fixture_forms() {
+		const ACCEPTED: &[&str] = &[
+			"postgres://postgres@127.0.0.1:5432/audit_test",
+			"postgresql://postgres@127.0.0.1:5432/audit_test",
+			"postgres://postgres@localhost:5432/audit_test",
+			"postgres://postgres@[::1]:5432/audit_test",
+			"postgres://user:password@127.0.0.1:6432/audit-test_1",
+			"postgres://127.0.0.1:5432/audit_test",
+		];
+		const REJECTED: &[&str] = &[
+			"",
+			"not-a-url",
+			"http://postgres@127.0.0.1:5432/audit_test",
+			"POSTGRES://postgres@127.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.1/audit_test",
+			"postgres://postgres@localhost/audit_test",
+			"postgres://postgres@[::1]/audit_test",
+			"postgres://postgres@127.0.0.1:0/audit_test",
+			"postgres://postgres@127.0.0.1:65536/audit_test",
+			"postgres://postgres@127.0.0.1:05432/audit_test",
+			"postgres://postgres@127.0.0.1:5432x/audit_test",
+			"postgres://postgres@127.0.0.1:5432/",
+			"postgres://postgres@127.0.0.1:5432/audit_test/extra",
+			"postgres://postgres@10.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.2:5432/audit_test",
+			"postgres://postgres@db.example.com:5432/audit_test",
+			"postgres://postgres@127.0.0.1,127.0.0.1:5432/audit_test",
+			"postgres://postgres@localhost,127.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.1:5432,127.0.0.1:5432/audit_test",
+			"postgres://postgres@[::1,127.0.0.1]:5432/audit_test",
+			"postgres://postgres@[127.0.0.1]:5432/audit_test",
+			"postgres://postgres@::1:5432/audit_test",
+			"postgres://postgres@[::1]:5432/audit_test?host=127.0.0.1",
+			"postgres://postgres@127.0.0.1:5432/audit_test?host=evil.example",
+			"postgres://postgres@127.0.0.1:5432/audit_test?hostaddr=10.0.0.1",
+			"postgres://postgres@127.0.0.1:5432/audit_test?port=6543",
+			"postgres://postgres@127.0.0.1:5432/audit_test?sslmode=disable",
+			"postgres://postgres@127.0.0.1:5432/audit_test?options=-csearch_path=evil",
+			"postgres://postgres@127.0.0.1:5432/audit_test#fragment",
+			"postgres://user@name@127.0.0.1:5432/audit_test",
+			"postgres://@127.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.1:5432/audit%2Ftest",
+			"postgres://postgres@127.0.0.1:5432/audit test",
+			" postgres://postgres@127.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.1:5432/audit_test ",
+			"postgres://postgres@127.0.0.1:5432/audit_test\n",
+		];
+		for url in ACCEPTED {
+			assert_eq!(
+				parse_local_postgres_test_database_url(url),
+				Ok((*url).to_owned())
+			);
+		}
+		for url in REJECTED {
+			let error = parse_local_postgres_test_database_url(url)
+				.expect_err("test database URL must be rejected");
+			assert_ne!(error, "");
+		}
+
+		let leaked = parse_local_postgres_test_database_url(
+			"postgres://user:do-not-log-this@10.0.0.1:5432/audit_test?host=evil.example",
+		)
+		.expect_err("non-local URL with credentials must be rejected");
+		assert!(!leaked.contains("do-not-log-this"));
+		assert!(!leaked.contains("10.0.0.1"));
+		assert!(!leaked.contains("evil.example"));
+		assert!(!leaked.contains("postgres://"));
 	}
 
 	#[cfg(feature = "postgres")]
 	#[tokio::test]
 	async fn postgres_startup_replay_and_readback_against_opt_in_local_database() {
-		let Some(database_url) = opt_in_local_postgres_test_database_url() else {
-			eprintln!(
-				"skipping real PostgreSQL regression: set {POSTGRES_TEST_DATABASE_URL_ENV} to an \
-				 empty disposable local database URL"
-			);
-			return;
+		let database_url = match opt_in_local_postgres_test_database_url() {
+			Ok(Some(url)) => url,
+			Ok(None) => {
+				eprintln!(
+					"skipping real PostgreSQL regression: set {POSTGRES_TEST_DATABASE_URL_ENV} to \
+					 an empty disposable local database URL"
+				);
+				return;
+			}
+			Err(reason) => panic!("invalid {POSTGRES_TEST_DATABASE_URL_ENV}: {reason}"),
 		};
 
 		let inspector = Db::connect(&database_url)
@@ -1080,91 +1323,14 @@ mod tests {
 
 		let secret = b"pg-regression-secret";
 		let (router, _readiness) = test_router(db.clone(), Some(secret));
-		let body = sample_event_json("evt-pg-valid-001", "postgres-ci");
-		let signature = sign_payload(secret, &body);
-
-		let first = router
-			.clone()
-			.oneshot(
-				Request::post("/v1/events")
-					.header("content-type", "application/json")
-					.header("authorization", "Bearer test-token-2")
-					.header(SIGNATURE_HEADER, &signature)
-					.body(Body::from(body.clone()))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(first.status(), StatusCode::ACCEPTED);
-		let first_json: IngestResponse =
-			serde_json::from_value(read_body(first).await).expect("ingest response");
-		assert!(first_json.accepted);
-		assert!(!first_json.deduplicated);
-		assert_eq!(first_json.event_id, "evt-pg-valid-001");
-
-		let replay = router
-			.clone()
-			.oneshot(
-				Request::post("/v1/events")
-					.header("content-type", "application/json")
-					.header("authorization", "Bearer test-token-1")
-					.header(SIGNATURE_HEADER, &signature)
-					.body(Body::from(body))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(replay.status(), StatusCode::ACCEPTED);
-		let replay_json: IngestResponse =
-			serde_json::from_value(read_body(replay).await).expect("replay response");
-		assert!(replay_json.accepted);
-		assert!(replay_json.deduplicated);
-		assert_eq!(replay_json.record_id, first_json.record_id);
-		assert_eq!(
-			AuditEventRecord::query()
-				.count(&db)
-				.await
-				.expect("count events"),
-			1
-		);
-
-		let rest_resp = router
-			.clone()
-			.oneshot(
-				Request::get("/v1/events?cloud_env=postgres-ci")
-					.header("authorization", "Bearer test-token-1")
-					.body(Body::empty())
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(rest_resp.status(), StatusCode::OK);
-		let rest_list: EventsListResponse =
-			serde_json::from_value(read_body(rest_resp).await).expect("list response");
-		assert_eq!(rest_list.count, 1);
-		let row = rest_list.events.first().expect("one row");
-		assert_eq!(row.event_id, "evt-pg-valid-001");
-		assert_eq!(row.cloud_env.as_deref(), Some("postgres-ci"));
-		assert_eq!(row.declared_action.as_deref(), Some("deploy-preview"));
-
-		let rpc_resp = router
-			.oneshot(
-				Request::post("/api/list_audit_events")
-					.header("content-type", "application/json")
-					.header("authorization", "Bearer test-token-1")
-					.body(Body::from(r#"{"cloud_env":"postgres-ci"}"#))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(rpc_resp.status(), StatusCode::OK);
-		let rpc_rows: Vec<PublicAuditEventRecord> =
-			serde_json::from_value(read_body(rpc_resp).await).expect("rpc response");
-		assert_eq!(rpc_rows.len(), 1);
-		assert_eq!(
-			rpc_rows.first().expect("rpc row").event_id,
-			"evt-pg-valid-001"
-		);
+		assert_signed_ingest_replay_and_readback(
+			&router,
+			&db,
+			secret,
+			"evt-pg-valid-001",
+			"postgres-ci",
+		)
+		.await;
 	}
 
 	#[tokio::test]
@@ -1299,118 +1465,14 @@ mod tests {
 	async fn accepts_signed_event_deduplicates_replay_and_queries_via_rest_and_rpc() {
 		let secret = b"signing-secret-xyz";
 		let (router, db, _readiness) = setup_test_router(Some(secret)).await;
-		let body = sample_event_json("evt-valid-001", "claude-cloud");
-		let signature = sign_payload(secret, &body);
-
-		// First delivery (using rotated second token) is persisted.
-		let first = router
-			.clone()
-			.oneshot(
-				Request::post("/v1/events")
-					.header("content-type", "application/json")
-					.header("authorization", "Bearer test-token-2")
-					.header(SIGNATURE_HEADER, &signature)
-					.body(Body::from(body.clone()))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(first.status(), StatusCode::ACCEPTED);
-		let first_json: IngestResponse =
-			serde_json::from_value(read_body(first).await).expect("ingest response");
-		assert!(first_json.accepted);
-		assert!(!first_json.deduplicated);
-		assert_eq!(first_json.event_id, "evt-valid-001");
-
-		// Replay of the same event_id returns 202 with deduplicated = true.
-		let replay = router
-			.clone()
-			.oneshot(
-				Request::post("/v1/events")
-					.header("content-type", "application/json")
-					.header("authorization", "Bearer test-token-1")
-					.header(SIGNATURE_HEADER, &signature)
-					.body(Body::from(body))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(replay.status(), StatusCode::ACCEPTED);
-		let replay_json: IngestResponse =
-			serde_json::from_value(read_body(replay).await).expect("replay response");
-		assert!(replay_json.accepted);
-		assert!(replay_json.deduplicated);
-		assert_eq!(replay_json.record_id, first_json.record_id);
-		assert_eq!(
-			AuditEventRecord::query().count(&db).await.expect("count"),
-			1
-		);
-
-		// Query via REST GET /v1/events?cloud_env=claude-cloud
-		let rest_resp = router
-			.clone()
-			.oneshot(
-				Request::get("/v1/events?cloud_env=claude-cloud")
-					.header("authorization", "Bearer test-token-1")
-					.body(Body::empty())
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(rest_resp.status(), StatusCode::OK);
-		let rest_list: EventsListResponse =
-			serde_json::from_value(read_body(rest_resp).await).expect("list response");
-		assert_eq!(rest_list.count, 1);
-		let first_row = rest_list.events.first().expect("one row");
-		assert_eq!(first_row.event_id, "evt-valid-001");
-		assert_eq!(first_row.cloud_env.as_deref(), Some("claude-cloud"));
-		assert_eq!(first_row.declared_action.as_deref(), Some("deploy-preview"));
-
-		// Filter mismatch returns empty list.
-		let empty_rest = router
-			.clone()
-			.oneshot(
-				Request::get("/v1/events?cloud_env=antigravity")
-					.header("authorization", "Bearer test-token-1")
-					.body(Body::empty())
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(empty_rest.status(), StatusCode::OK);
-		let empty_list: EventsListResponse =
-			serde_json::from_value(read_body(empty_rest).await).expect("empty list");
-		assert_eq!(empty_list.count, 0);
-
-		// Unauthenticated leptoskit_rpc POST /api/list_audit_events is rejected with 401.
-		let rpc_unauth = router
-			.clone()
-			.oneshot(
-				Request::post("/api/list_audit_events")
-					.header("content-type", "application/json")
-					.body(Body::from(r#"{"cloud_env":"claude-cloud"}"#))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(rpc_unauth.status(), StatusCode::UNAUTHORIZED);
-
-		// Authenticated leptoskit_rpc POST /api/list_audit_events succeeds with 200.
-		let rpc_resp = router
-			.oneshot(
-				Request::post("/api/list_audit_events")
-					.header("content-type", "application/json")
-					.header("authorization", "Bearer test-token-1")
-					.body(Body::from(r#"{"cloud_env":"claude-cloud"}"#))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(rpc_resp.status(), StatusCode::OK);
-		let rpc_rows: Vec<PublicAuditEventRecord> =
-			serde_json::from_value(read_body(rpc_resp).await).expect("rpc response");
-		assert_eq!(rpc_rows.len(), 1);
-		assert_eq!(rpc_rows.first().expect("rpc row").event_id, "evt-valid-001");
+		assert_signed_ingest_replay_and_readback(
+			&router,
+			&db,
+			secret,
+			"evt-valid-001",
+			"claude-cloud",
+		)
+		.await;
 	}
 
 	#[tokio::test]

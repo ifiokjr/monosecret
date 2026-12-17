@@ -119,7 +119,15 @@ cargo test --manifest-path examples/audit-receiver/Cargo.toml --no-default-featu
 cargo clippy --manifest-path examples/audit-receiver/Cargo.toml --all-targets -- -D warnings
 ```
 
-The opt-in real PostgreSQL regression test runs only when `MONOSECRET_AUDIT_TEST_DATABASE_URL` points at an empty, disposable local database (loopback host; the test refuses non-local URLs and refuses to touch an existing audit schema or migration history):
+The opt-in real PostgreSQL regression test runs only when `MONOSECRET_AUDIT_TEST_DATABASE_URL` points at an empty, disposable local database. It accepts only this strict URL subset:
+
+- Scheme `postgres://` or `postgresql://`.
+- Optional single `user` or `user:password` userinfo followed by `@`.
+- Exactly one explicit loopback host and port: `127.0.0.1:PORT`, `localhost:PORT`, or `[::1]:PORT`. The port must be decimal `1` to `65535` with no leading zeros.
+- A single database name containing only ASCII letters, digits, `.`, `_`, or `-`.
+- No query string, fragment, extra path segments, or multi-host/authority syntax.
+
+URLs outside that subset—including `host=` or `hostaddr=` query overrides, comma-separated hosts, remote hosts, missing hosts/ports/databases, credentials with extra `@` segments, and malformed or ambiguous values—are rejected before any database connection, and the raw URL or credentials are never logged. The test also refuses to touch a database with an existing audit schema or `_leptoskit_migrations` history.
 
 ```bash
 MONOSECRET_AUDIT_TEST_DATABASE_URL="postgres://postgres@127.0.0.1:5432/audit_test" \
