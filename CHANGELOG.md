@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.5](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.5) (2026-12-15)
+
+Grouped release for `monosecret`.
+
+### Fixes
+
+#### Update the OpenPGP dependency
+
+_Packages:_ 🟢 _rust:monosecret_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #132](https://github.com/ifiokjr/monosecret/pull/132)
+
+Upgrade `pgp` from 0.20.0 to 0.22.1 to include the fix for
+[CVE-2026-152081](https://github.com/advisories/GHSA-4vxg-2w9c-g4c9).
+
+Require `serde_json` 1.0.157 to address RUSTSEC-2026-0649, RUSTSEC-2026-0650
+and RUSTSEC-2026-0659. Refresh the locked Serde crates to 1.0.230 to avoid
+the yanked 1.0.229 release.
+
 ## [0.5.4](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.4) (2026-11-30)
 
 Grouped release for `monosecret`.

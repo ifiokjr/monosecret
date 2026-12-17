@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.5](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.5) (2026-12-15)
+
+### Changed
+
+- **No package-specific changes were recorded; `monosecret` was updated to 0.5.5 as part of group `monosecret`.**
+
 ## [0.5.4](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.4) (2026-11-30)
 
 ### Changed

@@ -4686,7 +4686,7 @@ dependencies = [
 
 [[package]]
 name = "monosecret"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "age",
  "anstyle-parse",
@@ -4775,7 +4775,7 @@ dependencies = [
 
 [[package]]
 name = "monosecret-php-native"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "ext-php-rs",
  "monosecret",
@@ -4783,7 +4783,7 @@ dependencies = [
 
 [[package]]
 name = "monosecret-rpc-conformance"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "async-trait",
  "cc",
@@ -4800,7 +4800,7 @@ dependencies = [
 
 [[package]]
 name = "monosecret_client_native"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "monosecret",
  "napi",
@@ -4810,7 +4810,7 @@ dependencies = [
 
 [[package]]
 name = "monosecret_derive"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "http",
  "insta",
@@ -4838,7 +4838,7 @@ dependencies = [
 
 [[package]]
 name = "monosecret_ffi"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "monosecret",
  "serde_json",
@@ -4847,7 +4847,7 @@ dependencies = [
 
 [[package]]
 name = "monosecret_py_native"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "monosecret",
  "pyo3",
@@ -4856,7 +4856,7 @@ dependencies = [
 
 [[package]]
 name = "monosecret_rpc"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "async-trait",
  "jsonschema",
