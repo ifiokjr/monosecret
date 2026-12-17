@@ -1,18 +1,18 @@
 # Monosecret Cloud Audit Receiver (`leptoskit`)
 
-A standalone Rust audit receiver for Monosecret's remote audit webhook (`[audit.remote]` / `MONOSECRET_AUDIT_URL`), built directly on published [`leptoskit`](https://github.com/leptoskit/leptoskit) `v0.4.0` primitives instead of a custom Worker implementation.
+A standalone Rust audit receiver for Monosecret's remote audit webhook (`[audit.remote]` / `MONOSECRET_AUDIT_URL`), built directly on published [`leptoskit`](https://github.com/leptoskit/leptoskit) `v0.5.1` primitives instead of a custom Worker implementation.
 
 ## LeptosKit Primitives Used
 
-- **`leptoskit_axum` (`0.4.0`)**:
+- **`leptoskit_axum` (`0.5.1`)**:
   - `Readiness` (`GET /healthz` and `GET /readyz` probes with a `"migrations"` readiness gate).
   - `GracefulShutdown::new().readiness(&readiness)` to fail `/readyz` on `SIGTERM` before draining in-flight connections via `serve_listener_with`.
   - Re-exported `axum`, `tokio`, `tower`, and `tower_http` (`RequestBodyLimitLayer` capped at 128 KiB).
-- **`leptoskit_db` (`0.4.0`)**:
+- **`leptoskit_db` (`0.5.1`)**:
   - `#[table(name = "monosecret_audit_events", public, ...)]` defining an append-only schema (`AuditEventRecord`, `NewAuditEventRecord`, `PublicAuditEventRecord`) with no `update` or `delete` paths and no cascading foreign keys.
   - `migrations!("migrations")` + `db.migrate(MIGRATIONS)` for checksum-verified startup migrations.
   - `Db::connect_with(..., PoolOptions)` supporting both SQLite (`default`) and PostgreSQL (`--no-default-features --features postgres`).
-- **`leptoskit_rpc` (`0.4.0`)**:
+- **`leptoskit_rpc` (`0.5.1`)**:
   - `#[rpc::query]` (`list_audit_events`) automatically exposed at `POST /api/list_audit_events` via `leptoskit_rpc::server::Server`.
 
 ## Endpoints
