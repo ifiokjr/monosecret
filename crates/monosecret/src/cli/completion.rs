@@ -254,6 +254,29 @@ fn scope_candidates(context: Option<&CompletionContext>) -> Vec<CompletionCandid
 	candidates
 }
 
+pub(super) fn actions(current: &OsStr) -> Vec<CompletionCandidate> {
+	matching(current, action_candidates(CONTEXT.get()))
+}
+
+fn action_candidates(context: Option<&CompletionContext>) -> Vec<CompletionCandidate> {
+	let mut candidates: Vec<_> = context
+		.and_then(|context| context.config.as_ref())
+		.and_then(|config| config.actions.as_ref())
+		.into_iter()
+		.flat_map(|actions| actions.iter())
+		.map(|(name, action)| {
+			let help = if action.description.trim().is_empty() {
+				"Declared action"
+			} else {
+				action.description.as_str()
+			};
+			candidate(name, help)
+		})
+		.collect();
+	candidates.sort();
+	candidates
+}
+
 pub(super) fn secrets(current: &OsStr) -> Vec<CompletionCandidate> {
 	matching(current, secret_candidates(CONTEXT.get()))
 }

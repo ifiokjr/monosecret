@@ -257,6 +257,7 @@ impl SpecBuilder {
 				providers: None,
 				groups: None,
 				scopes: None,
+				actions: None,
 			},
 			base_dir: None,
 			root_config: None,
@@ -536,6 +537,7 @@ impl SpecBuilder {
 			.scopes
 			.get_or_insert_with(HashMap::new);
 		let scope = Scope {
+			description: None,
 			secrets: secrets.into_iter().map(Into::into).collect(),
 		};
 
@@ -955,6 +957,15 @@ impl Secret {
 	#[must_use]
 	pub fn prompt(mut self, prompt: bool) -> Self {
 		self.config.prompt = Some(prompt);
+		self
+	}
+
+	/// Mark this secret ephemeral: excluded from default profile resolution,
+	/// resolved only when explicitly named (`get`, `--include`, or a scope),
+	/// and structurally refused by all caches (0.6.0+).
+	#[must_use]
+	pub fn ephemeral(mut self, ephemeral: bool) -> Self {
+		self.config.ephemeral = Some(ephemeral);
 		self
 	}
 

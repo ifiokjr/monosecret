@@ -10,6 +10,20 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 Choose your preferred installation method:
 
 <Tabs>
+<TabItem label="Install script">
+
+```bash
+$ curl -fsSL https://monosecret.dev/install.sh | sh
+```
+
+For cloud coding environments (automatically installs `op` when
+`OP_SERVICE_ACCOUNT_TOKEN` is set and configures `agent_access = "run_only"`):
+
+```bash
+$ curl -fsSL https://monosecret.dev/install.sh | sh -s -- --cloud antigravity --vault CloudAgents
+```
+
+</TabItem>
 <TabItem label="npm">
 
 ```bash

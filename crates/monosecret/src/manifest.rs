@@ -14,7 +14,7 @@ use serde::Serialize;
 use crate::config::Config;
 use crate::config::Secret;
 
-/// Secret-value-free manifest for SDK code generation.
+/// Secret-value-free manifest for SDK code generation and agent discovery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Manifest {
@@ -24,6 +24,36 @@ pub struct Manifest {
 	pub profiles: BTreeMap<String, ManifestProfile>,
 	/// Declared filtering groups and their descriptions.
 	pub groups: BTreeMap<String, String>,
+	/// Declared named scopes and their secret allowlists (omitted when empty).
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	pub scopes: BTreeMap<String, ManifestScope>,
+	/// Declared secret-gated actions for developers and coding agents (omitted when empty).
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	pub actions: BTreeMap<String, ManifestAction>,
+}
+
+/// Named scope metadata included in a [`Manifest`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestScope {
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub description: Option<String>,
+	pub secrets: Vec<String>,
+}
+
+/// Secret-gated action metadata included in a [`Manifest`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestAction {
+	pub description: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub profile: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub scope: Option<String>,
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub groups: Vec<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub command: Option<Vec<String>>,
 }
 
 /// Project metadata included in a [`Manifest`].
@@ -168,6 +198,47 @@ impl CompiledManifest {
 			})
 			.collect();
 
+		let scopes = config
+			.scopes
+			.as_ref()
+			.map(|scopes| {
+				scopes
+					.iter()
+					.map(|(name, scope)| {
+						(
+							name.clone(),
+							ManifestScope {
+								description: scope.description.clone(),
+								secrets: scope.secrets.clone(),
+							},
+						)
+					})
+					.collect()
+			})
+			.unwrap_or_default();
+
+		let actions = config
+			.actions
+			.as_ref()
+			.map(|actions| {
+				actions
+					.iter()
+					.map(|(name, action)| {
+						(
+							name.clone(),
+							ManifestAction {
+								description: action.description.clone(),
+								profile: action.profile.clone(),
+								scope: action.scope.clone(),
+								groups: action.groups.clone().unwrap_or_default(),
+								command: action.command.clone(),
+							},
+						)
+					})
+					.collect()
+			})
+			.unwrap_or_default();
+
 		Manifest {
 			project: ManifestProject {
 				name: config.project.name.clone(),
@@ -180,6 +251,8 @@ impl CompiledManifest {
 				.unwrap_or_default()
 				.into_iter()
 				.collect(),
+			scopes,
+			actions,
 		}
 	}
 }

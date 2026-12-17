@@ -373,6 +373,8 @@ enum CachedEntry {
 		value: ProviderValue,
 		refresh_at_unix_ms: Option<u64>,
 	},
+	/// Refused structurally because the secret is ephemeral / non-cacheable.
+	Refused,
 	/// A Monosecret entry no read will serve: expired regardless of owner, or
 	/// ours but unreadable or written for another route or freshness policy.
 	/// Safe to drop.
@@ -403,6 +405,7 @@ fn cached_entry(
 		profile,
 		&route_fingerprint,
 		cache.max_age_secs,
+		planned.cacheability(),
 	) {
 		Ok(CacheEntryStatus::Fresh {
 			value,
@@ -415,6 +418,7 @@ fn cached_entry(
 				refresh_at_unix_ms,
 			}
 		}
+		Ok(CacheEntryStatus::RefusedEphemeral) => CachedEntry::Refused,
 		Ok(CacheEntryStatus::Stale) => CachedEntry::Stale,
 		Ok(CacheEntryStatus::OursUnreadable) => {
 			cache_read_warning(&planned.name, "the cache entry could not be read");
@@ -535,12 +539,13 @@ impl SecretsProviderCredentialBroker {
 		});
 		#[cfg(not(feature = "cli"))]
 		let purpose: Option<AuditPurpose<'_>> = None;
-		logger.record(
+		let _ = logger.record_checked(
 			action,
 			&AuditContext {
 				project: &self.project,
 				profile: &self.profile,
 				scope: None,
+				declared_action: None,
 				key: Some(name),
 				keys: &[],
 				command: Some("credential"),
@@ -939,7 +944,7 @@ impl<'a> ImportPlan<'a> {
 				.plan_secret(&name, &self.profile, None)?
 				.expect("Secret should exist since we're iterating over it");
 
-			if planned.route.is_none() {
+			if planned.route.is_none() || planned.is_ephemeral() || planned.is_otp() {
 				continue;
 			}
 
@@ -2554,8 +2559,18 @@ impl<'secrets, 'plan, 'filter, 'addresses>
 			.manifest
 			.profile(&self.plan.profile)
 			.expect("profile is validated before execution");
+		let default_secret_count = compiled_profile
+			.secrets
+			.values()
+			.filter(|secret| !secret.config.is_ephemeral())
+			.count();
 		let constraints = (self.output_filter.is_some()
-			|| self.plan.secrets.len() == compiled_profile.secrets.len())
+			|| (self.plan.secrets.len() == default_secret_count
+				&& self
+					.plan
+					.secrets
+					.iter()
+					.all(|secret| !secret.is_ephemeral())))
 		.then_some(&compiled_profile.constraints);
 		let Some(constraints) = constraints else {
 			return Vec::new();
@@ -2998,6 +3013,12 @@ pub struct Secrets {
 	/// Project policy (`[project].require_reason` in monosecret.toml) controlling
 	/// when secret access requires an explicit reason.
 	require_reason: RequireReason,
+	/// Active cloud coding-environment label (e.g. `claude-cloud`, `antigravity`,
+	/// `cursor-cloud`, `codex-cloud`), resolved from live env detection or
+	/// `[cloud].environment`.
+	cloud_env: Option<String>,
+	/// Declared `[actions.<name>]` currently executing via `monosecret run --action`.
+	declared_action: Option<String>,
 	/// Audit logger, if auditing is enabled (user-global `[audit]` config). `None`
 	/// disables auditing. Built once per `Secrets` so all events share a session id.
 	audit: Option<Arc<AuditLogger>>,
@@ -3106,6 +3127,18 @@ where
 	env
 }
 
+/// Bootstrap provider credentials and remote audit credentials scrubbed from
+/// `monosecret run` child environments unless explicitly admitted as declared
+/// secrets in the active resolved surface.
+const SENSITIVE_CHILD_ENV_VARS: &[&str] = &[
+	"OP_SERVICE_ACCOUNT_TOKEN",
+	"MONOSECRET_AUDIT_TOKEN",
+	"MONOSECRET_AUDIT_HMAC_SECRET",
+	"MONOSECRET_OP_DOWNLOAD_BASE_URL",
+	"MONOSECRET_AUTO_INSTALL_PROVIDERS",
+	"MONOSECRET_MANAGED_BIN_DIR",
+];
+
 /// How `run` handles configuration overrides in its child's environment.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
@@ -3164,6 +3197,7 @@ pub(crate) fn running_as_agent() -> bool {
 	env::var_os(AGENT_OPT_IN_ENV)
 		.or_else(|| env::var_os(LEGACY_AGENT_OPT_IN_ENV))
 		.is_some_and(|v| !v.is_empty())
+		|| crate::cloud::detect_cloud_env().is_some()
 		|| detect_coding_agent::detect_with_env(utf8_env())
 			.is_some_and(|a| a.is_agent() || a.is_hybrid())
 }
@@ -3315,6 +3349,8 @@ impl Secrets {
 			requested_authorization_duration: None,
 			caller: None,
 			require_reason: RequireReason::Never,
+			cloud_env: None,
+			declared_action: None,
 			audit: None,
 			provider_credentials_cache: ProviderCredentialsCache::default(),
 			external_delete_capability: Mutex::new(HashMap::new()),
@@ -3423,14 +3459,19 @@ impl Secrets {
 		use_ambient_session: bool,
 	) -> Result<Self> {
 		let global_config = GlobalConfig::load()?;
+		let configured_cloud_env = global_config
+			.as_ref()
+			.and_then(|g| g.cloud.as_ref())
+			.and_then(|c| c.environment.as_deref());
 		// Auditing is a per-machine concern configured in the user-global config
 		// (`[audit]` in ~/.config/monosecret/config.toml), not the project. It is
 		// on by default when unconfigured.
-		let audit = AuditLogger::from_config(
+		let audit = AuditLogger::from_config_with_cloud(
 			&global_config
 				.as_ref()
 				.and_then(|g| g.audit.clone())
 				.unwrap_or_default(),
+			configured_cloud_env,
 		)
 		.map(Arc::new);
 		let mut secrets = Self::from_config_parts(
@@ -3460,6 +3501,11 @@ impl Secrets {
 		global_config: Option<GlobalConfig>,
 		use_ambient_session: bool,
 	) -> Self {
+		let configured_cloud_env = global_config
+			.as_ref()
+			.and_then(|g| g.cloud.as_ref())
+			.and_then(|c| c.environment.as_deref());
+		let cloud_env = crate::cloud::effective_cloud_env(configured_cloud_env);
 		Self {
 			require_reason: config.project.require_reason.unwrap_or_default(),
 			config,
@@ -3479,6 +3525,8 @@ impl Secrets {
 			reason: use_ambient_session.then(env_reason).flatten(),
 			requested_authorization_duration: None,
 			caller: None,
+			cloud_env,
+			declared_action: None,
 			audit: None,
 			provider_credentials_cache: ProviderCredentialsCache::default(),
 			external_delete_capability: Mutex::new(HashMap::new()),
@@ -3825,6 +3873,68 @@ impl Secrets {
 		self
 	}
 
+	/// Attaches the declared `[actions.<name>]` name for audit attribution when
+	/// invoked via `monosecret run --action <name>`.
+	#[cfg(feature = "cli")]
+	pub(crate) fn set_declared_action(&mut self, action: Option<String>) {
+		self.declared_action = action;
+	}
+
+	/// Looks up a declared `[actions.<name>]` entry in `monosecret.toml`.
+	///
+	/// # Errors
+	///
+	/// Returns [`MonosecretError::InvalidAction`] if no such action is declared.
+	pub fn resolve_action(&self, name: &str) -> Result<&crate::config::Action> {
+		let trimmed = name.trim();
+		if let Some(action) = self.config.actions.as_ref().and_then(|a| a.get(trimmed)) {
+			return Ok(action);
+		}
+		let mut available: Vec<&str> = self
+			.config
+			.actions
+			.as_ref()
+			.map(|a| a.keys().map(String::as_str).collect())
+			.unwrap_or_default();
+		available.sort_unstable();
+		if available.is_empty() {
+			Err(MonosecretError::InvalidAction(format!(
+				"'{trimmed}' (no [actions] table is declared in monosecret.toml)"
+			)))
+		} else {
+			Err(MonosecretError::InvalidAction(format!(
+				"'{trimmed}' (available actions: {})",
+				available.join(", ")
+			)))
+		}
+	}
+
+	/// Returns `true` when this session is running inside a detected coding
+	/// agent or configured cloud coding environment.
+	#[must_use]
+	pub(crate) fn is_agent_session(&self) -> bool {
+		self.cloud_env.is_some() || running_as_agent()
+	}
+
+	/// Returns the effective `agent_access` policy merged monotonically
+	/// (strictest-wins) across `monosecret.toml`, `~/.config/monosecret/config.toml`
+	/// `[cloud]`, and `MONOSECRET_AGENT_POLICY`.
+	#[must_use]
+	pub fn effective_agent_access(&self) -> crate::config::AgentAccessPolicy {
+		let project_policy = self.config.project.agent_access.unwrap_or_default();
+		let global_policy = self
+			.global_config
+			.as_ref()
+			.and_then(|g| g.cloud.as_ref())
+			.and_then(|c| c.agent_access)
+			.unwrap_or_default();
+		let env_policy = env::var("MONOSECRET_AGENT_POLICY")
+			.ok()
+			.and_then(|v| crate::config::AgentAccessPolicy::parse_str(&v))
+			.unwrap_or_default();
+		project_policy.stricter(global_policy).stricter(env_policy)
+	}
+
 	/// Enforces the project's `require_reason` policy.
 	///
 	/// Depending on `[project].require_reason` in `monosecret.toml` (`"agents"` by
@@ -3841,9 +3951,7 @@ impl Secrets {
 			return Ok(());
 		}
 
-		// running_as_agent() probes the environment/process; only the Agents policy
-		// consults it, so skip that work for the Never/Always policies.
-		let is_agent = self.require_reason == RequireReason::Agents && running_as_agent();
+		let is_agent = self.require_reason == RequireReason::Agents && self.is_agent_session();
 
 		if policy_requires_reason(self.require_reason, is_agent) {
 			return Err(MonosecretError::ReasonRequired);
@@ -4030,7 +4138,14 @@ impl Secrets {
 		for dependency in dependencies {
 			let _chain_guard = ChainGuard::push(ChainEntry::Secret(dependency.secret.clone()));
 
-			let value = match self.resolve_named_bytes(&dependency.secret)? {
+			// Provider bootstrap dependencies belong to the provider's
+			// configuration, not the caller's scope surface, so resolve
+			// against the whole profile without exposing them in scoped output.
+			let value = match self.resolve_named_within(
+				&dependency.secret,
+				Surface::WholeProfile,
+				|_, value| Ok(value),
+			)? {
 				NamedResolution::Resolved(secret) => secret.value,
 				NamedResolution::Missing { .. } | NamedResolution::Undeclared => None,
 			}
@@ -4571,6 +4686,16 @@ impl Secrets {
 		outcome: AuditOutcome,
 		fields: AuditFields<'_>,
 	) {
+		let _ = self.record_checked(action, profile, outcome, fields);
+	}
+
+	fn record_checked(
+		&self,
+		action: AuditAction,
+		profile: &str,
+		outcome: AuditOutcome,
+		fields: AuditFields<'_>,
+	) -> Result<()> {
 		if let Some(logger) = &self.audit {
 			#[cfg(feature = "cli")]
 			let ipc_purpose = IPC_AUDIT_PURPOSE.with(|slot| slot.borrow().clone());
@@ -4599,13 +4724,18 @@ impl Secrets {
 				| AuditAction::CacheClear
 				| AuditAction::CacheRefresh => None,
 			};
+			let declared_action = match action {
+				AuditAction::Run => self.declared_action.as_deref(),
+				_ => None,
+			};
 
-			logger.record(
+			return logger.record_checked(
 				action,
 				&AuditContext {
 					project: &self.config.project.name,
 					profile,
 					scope: scope.as_deref(),
+					declared_action,
 					key: fields.key,
 					keys: fields.keys,
 					command: fields.command,
@@ -4620,6 +4750,68 @@ impl Secrets {
 				},
 			);
 		}
+		Ok(())
+	}
+
+	/// Enforces `agent_access = "run_only"` on raw-value surfaces (`get`,
+	/// `export`, `env`, `serve`, and programmatic `resolve*`/`load_typed`/`validate`)
+	/// when running inside a coding agent or cloud environment.
+	/// Records any blocked attempt in the audit log before returning.
+	pub(crate) fn ensure_agent_raw_access_allowed(
+		&self,
+		action: AuditAction,
+		action_label: &'static str,
+		key: Option<&str>,
+	) -> Result<()> {
+		if self.effective_agent_access() == crate::config::AgentAccessPolicy::RunOnly
+			&& self.is_agent_session()
+		{
+			let err = MonosecretError::AgentRawAccessBlocked {
+				action: action_label,
+			};
+			let profile = self.resolve_profile_name(None);
+			self.record(
+				action,
+				&profile,
+				AuditOutcome::Error,
+				AuditFields {
+					key,
+					error_kind: Some(err.kind()),
+					..Default::default()
+				},
+			);
+			return Err(err);
+		}
+		Ok(())
+	}
+
+	/// Enforces `agent_access = "run_only"` against overriding a pinned
+	/// `[actions.<name>].command` with trailing `-- <command>` inside a coding
+	/// agent or cloud environment. Records any blocked attempt before returning.
+	#[cfg(feature = "cli")]
+	pub(crate) fn ensure_agent_action_command_override_allowed(
+		&self,
+		action_name: &str,
+	) -> Result<()> {
+		if self.effective_agent_access() == crate::config::AgentAccessPolicy::RunOnly
+			&& self.is_agent_session()
+		{
+			let err = MonosecretError::AgentActionCommandOverrideBlocked {
+				action: action_name.to_string(),
+			};
+			let profile = self.resolve_profile_name(None);
+			self.record(
+				AuditAction::Run,
+				&profile,
+				AuditOutcome::Error,
+				AuditFields {
+					error_kind: Some(err.kind()),
+					..Default::default()
+				},
+			);
+			return Err(err);
+		}
+		Ok(())
 	}
 
 	/// Audits the result of a single secret or provider-credential write: a
@@ -5363,6 +5555,7 @@ impl Secrets {
 
 			for (name, secret) in &profile.secrets {
 				if visible.contains(name)
+					&& !secret.config.is_ephemeral()
 					&& secret
 						.config
 						.groups
@@ -5465,7 +5658,12 @@ impl Secrets {
 			.profile(profile_name)
 			.into_iter()
 			.flat_map(|profile| &profile.secrets)
-			.filter(|(name, _)| members.as_ref().is_none_or(|m| m.contains(name.as_str())))
+			.filter(|(name, secret)| {
+				match &members {
+					Some(m) => m.contains(name.as_str()),
+					None => !secret.config.is_ephemeral(),
+				}
+			})
 			.map(|(name, secret)| (name.clone(), secret.config.clone()))
 			.collect())
 	}
@@ -5630,10 +5828,16 @@ impl Secrets {
 			.iter()
 			.map(|planned| self.address_for_spec(planned, provider_spec, project, profile))
 			.collect::<Result<Vec<_>>>()?;
-		let requests: Vec<(&str, Address<'_>)> = group
+		let requests: Vec<crate::provider::BatchReadRequest<'_>> = group
 			.iter()
 			.zip(&addresses)
-			.map(|(planned, address)| (planned.name.as_str(), address.as_address()))
+			.map(|(planned, address)| {
+				crate::provider::BatchReadRequest {
+					name: planned.name.as_str(),
+					address: address.as_address(),
+					mode: planned.read_mode(),
+				}
+			})
 			.collect();
 		let provider_uri = provider.uri();
 
@@ -5663,7 +5867,7 @@ impl Secrets {
 			);
 		}
 
-		let values = provider.get_many_with_metadata(&requests)?;
+		let values = provider.get_many_with_modes(&requests)?;
 
 		for name in values.keys() {
 			tracing::debug!(
@@ -5696,6 +5900,9 @@ impl Secrets {
 		let mut groups: BTreeMap<&str, Vec<&PlannedSecret>> = BTreeMap::new();
 
 		for planned in &plan.secrets {
+			if planned.is_non_cacheable() {
+				continue;
+			}
 			if let Some(cache) = planned.route.as_ref().and_then(Route::cache) {
 				groups.entry(cache.spec.as_str()).or_default().push(planned);
 			}
@@ -5756,7 +5963,7 @@ impl Secrets {
 					CachedEntry::Stale => {
 						self.evict_cache_entry(provider.as_ref(), &planned.name, profile);
 					}
-					CachedEntry::Foreign => {}
+					CachedEntry::Foreign | CachedEntry::Refused => {}
 				}
 			}
 		}
@@ -5786,6 +5993,9 @@ impl Secrets {
 		profile: &str,
 		value: &ProviderValue,
 	) {
+		if planned.is_non_cacheable() || !value.is_cacheable() {
+			return;
+		}
 		let Some(cache) = route.cache() else {
 			return;
 		};
@@ -5813,6 +6023,7 @@ impl Secrets {
 			profile,
 			cache.max_age_secs,
 			planned.cache_fingerprint(cache, &self.config.project.name, profile),
+			planned.cacheability(),
 			value,
 		) {
 			Ok(serialized) => serialized,
@@ -6040,6 +6251,9 @@ impl Secrets {
 		profile: &str,
 		value: &SecretBytes,
 	) {
+		if planned.is_non_cacheable() {
+			return;
+		}
 		if route.cache().is_some() {
 			self.write_cached_secret(
 				planned,
@@ -6365,7 +6579,7 @@ impl Secrets {
 			)?;
 			last_reference = address.native().cloned();
 
-			match provider.get_with_metadata(address.as_address()) {
+			match provider.get_with_mode(address.as_address(), request.planned.read_mode()) {
 				Ok(Some(value)) => {
 					return Ok(FallbackRead {
 						value: Some(value),
@@ -6431,6 +6645,21 @@ impl Secrets {
 
 				continue;
 			};
+
+			if planned.is_non_cacheable() {
+				if has_named_secret {
+					let reason = if planned.is_ephemeral() {
+						"is ephemeral and is never cached"
+					} else {
+						"has type = \"otp\" and is never cached"
+					};
+					return Err(MonosecretError::ProviderOperationFailed(format!(
+						"secret '{name}' {reason}"
+					)));
+				}
+
+				continue;
+			}
 
 			if route.cache().is_none() {
 				if has_named_secret {
@@ -6594,6 +6823,25 @@ impl Secrets {
 				return Err(err);
 			}
 		};
+
+		if planned.is_otp() {
+			let err = MonosecretError::ProviderOperationFailed(format!(
+				"secret '{name}' has type = \"otp\" and resolves live one-time codes; manage its OTP seed directly in the provider"
+			));
+			self.record_key_error(
+				AuditAction::Set,
+				&profile_name,
+				name,
+				planned
+					.route
+					.as_ref()
+					.and_then(|route| route.primary().map(str::to_string)),
+				planned.reference(),
+				&err,
+			);
+
+			return Err(err);
+		}
 
 		if planned.extract().is_some() && planned.from().is_none() {
 			let err = MonosecretError::ExtractedSecretReadOnly(name.to_string());
@@ -6764,6 +7012,25 @@ impl Secrets {
 			}
 		};
 
+		if planned.is_otp() {
+			let error = MonosecretError::ProviderOperationFailed(format!(
+				"secret '{name}' has type = \"otp\" and resolves live one-time codes; manage its OTP seed directly in the provider"
+			));
+			self.record_key_error(
+				AuditAction::Delete,
+				&profile_name,
+				name,
+				planned
+					.route
+					.as_ref()
+					.and_then(|route| route.primary().map(str::to_string)),
+				planned.reference(),
+				&error,
+			);
+
+			return Err(error);
+		}
+
 		if planned.extract().is_some() && planned.from().is_none() {
 			let error = MonosecretError::ExtractedSecretReadOnly(name.to_string());
 			self.record_key_error(
@@ -6853,6 +7120,7 @@ impl Secrets {
 	/// redirect receives the stored bytes and nothing else. On a terminal a
 	/// newline follows the value, keeping the shell prompt off the secret.
 	pub(crate) fn get_to(&self, name: &str, out: &mut dyn Write, interactive: bool) -> Result<()> {
+		self.ensure_agent_raw_access_allowed(AuditAction::Get, "get", Some(name))?;
 		// A printer over the library API, so the CLI's single-secret read makes
 		// exactly the resolution decisions `resolve_named` makes (and audits
 		// them once, there) rather than maintaining a second single-secret path.
@@ -6952,6 +7220,14 @@ impl Secrets {
 							.is_some_and(|secret| secret.extract.is_some())
 					}) {
 						return Err(MonosecretError::ExtractedSecretReadOnly(name.clone()));
+					}
+					if let Some(name) = missing.iter().find(|name| {
+						self.resolve_secret_config(name, Some(&profile_display))
+							.is_some_and(|secret| secret.is_otp())
+					}) {
+						return Err(MonosecretError::ProviderOperationFailed(format!(
+							"secret '{name}' has type = \"otp\" and resolves live one-time codes; manage its OTP seed directly in the provider"
+						)));
 					}
 
 					let total = missing.len();
@@ -7153,8 +7429,8 @@ impl Secrets {
 		)?;
 
 		// Validate and display results
-		// The read is audited inside `validate()`, so no bulk event here.
-		match self.validate()? {
+		// The read is audited inside `validate_audited()`, so no bulk event here.
+		match self.validate_audited(true, Materialize::Values)? {
 			Ok(valid) => {
 				self.display_validation_success(out, &valid)?;
 				// All secrets present - return early without re-validating
@@ -7900,6 +8176,7 @@ impl Secrets {
 	/// This public read/resolution entry point records exactly one `Check`
 	/// audit event per call.
 	pub fn validate(&self) -> Result<std::result::Result<ValidatedSecrets, ValidationErrors>> {
+		self.ensure_agent_raw_access_allowed(AuditAction::Check, "validate", None)?;
 		self.validate_audited(true, Materialize::Values)
 	}
 
@@ -7911,6 +8188,7 @@ impl Secrets {
 		prompt_missing: bool,
 		convert: impl FnOnce(&HashMap<String, SecretBytes>) -> Result<T>,
 	) -> Result<Resolved<T>> {
+		self.ensure_agent_raw_access_allowed(AuditAction::Check, "load_typed", None)?;
 		self.validate_audited_outcome_with(true, Materialize::Values, None, |outcome| {
 			let validated = match outcome {
 				Ok(validated) => validated,
@@ -8045,6 +8323,7 @@ impl Secrets {
 	/// }
 	/// ```
 	pub fn resolve_named(&self, name: &str) -> Result<NamedResolution> {
+		self.ensure_agent_raw_access_allowed(AuditAction::Get, "resolve_named", Some(name))?;
 		self.resolve_named_within(name, Surface::Scoped, |name, value| {
 			Ok(value.try_as_utf8_for(name)?.to_owned())
 		})
@@ -8055,6 +8334,13 @@ impl Secrets {
 	/// Uses the same scope, missing-value rules, and temporary-file lifetime
 	/// as [`Self::resolve_named`], without requiring inline UTF-8.
 	pub fn resolve_named_bytes(&self, name: &str) -> Result<NamedResolution<SecretBytes>> {
+		self.ensure_agent_raw_access_allowed(AuditAction::Get, "resolve_named_bytes", Some(name))?;
+		self.resolve_named_bytes_internal(name)
+	}
+
+	/// Internal helper for provider `depends_on` bootstrap resolution without
+	/// triggering user-facing `run_only` blocks.
+	fn resolve_named_bytes_internal(&self, name: &str) -> Result<NamedResolution<SecretBytes>> {
 		self.resolve_named_within(name, Surface::Scoped, |_, value| Ok(value))
 	}
 
@@ -8313,7 +8599,7 @@ impl Secrets {
 					}
 				};
 
-				self.record(
+				self.record_checked(
 					AuditAction::Get,
 					&profile_name,
 					if entry.default_applied {
@@ -8327,7 +8613,7 @@ impl Secrets {
 						reference,
 						..Default::default()
 					},
-				);
+				)?;
 				let source = resolved_source(&entry);
 				let source_provider = entry.source_provider;
 				let expires_at_unix_ms = validated.secret_expiries.remove(name);
@@ -8423,6 +8709,9 @@ impl Secrets {
 		selected: Option<&HashSet<String>>,
 		convert: impl Fn(&str, SecretBytes) -> Result<T>,
 	) -> Result<ResolveResponse<T>> {
+		if include_values {
+			self.ensure_agent_raw_access_allowed(AuditAction::Get, "resolve", None)?;
+		}
 		let materialize = if include_values {
 			Materialize::Values
 		} else {
@@ -8628,6 +8917,18 @@ impl Secrets {
 
 		if let Some(selected) = selected {
 			visible.retain(|name| selected.contains(name));
+		} else if self.resolve_scope_name(None).is_none()
+			&& let Some(profile) = self.manifest.profile(&profile_name)
+		{
+			// Ephemeral secrets are excluded from default profile resolution and
+			// resolved only when explicitly named via `get`, `--include`, or a
+			// scope that lists them.
+			visible.retain(|name| {
+				!profile
+					.secrets
+					.get(name)
+					.is_some_and(|secret| secret.config.is_ephemeral())
+			});
 		}
 
 		// Resolve the scope surface before applying the ephemeral include/group
@@ -8670,7 +8971,8 @@ impl Secrets {
 		// Record exactly one `Check` event for the whole batch when this is a
 		// top-level read, regardless of how the resolution exited — so a failed
 		// attempt (bad alias, fallback-chain error, report-URI failure) is audited
-		// too, not only success/missing. `record` is a no-op when auditing is off.
+		// too, not only success/missing. `record_checked` is a no-op when auditing
+		// is off and enforces fail-closed remote delivery when enabled.
 		if emit_check {
 			let (outcome, error_kind) = match &result {
 				Ok(Ok(_)) => (AuditOutcome::Found, None),
@@ -8678,7 +8980,7 @@ impl Secrets {
 				Err(e) => (AuditOutcome::Error, Some(e.kind())),
 			};
 
-			self.record(
+			let audit_res = self.record_checked(
 				AuditAction::Check,
 				&profile_name,
 				outcome,
@@ -8688,6 +8990,9 @@ impl Secrets {
 					..Default::default()
 				},
 			);
+			if result.is_ok() {
+				audit_res?;
+			}
 		}
 
 		result
@@ -9032,6 +9337,7 @@ impl Secrets {
 		includes: &[String],
 		groups: &[String],
 	) -> Result<Vec<(String, String)>> {
+		self.ensure_agent_raw_access_allowed(AuditAction::Export, "env", None)?;
 		self.ensure_reason()?;
 		let selected = self.selected_secret_names(includes, groups)?;
 		let mut validated = self
@@ -9065,6 +9371,21 @@ impl Secrets {
 			})
 			.collect::<Result<Vec<_>>>()?;
 		pairs.sort_by(|left, right| left.0.cmp(&right.0));
+		let keys: Vec<String> = if self.audit.is_some() {
+			pairs.iter().map(|(key, _)| key.clone()).collect()
+		} else {
+			Vec::new()
+		};
+		self.record_checked(
+			AuditAction::Export,
+			&validated.resolved.profile,
+			AuditOutcome::Found,
+			AuditFields {
+				keys: &keys,
+				command: Some("env"),
+				..Default::default()
+			},
+		)?;
 		Ok(pairs)
 	}
 
@@ -9142,9 +9463,8 @@ impl Secrets {
 		let excluded = self.excluded_names(selected)?;
 		let config_excluded = config_env.removed_names();
 		// Record which secrets were injected into which command (argv[0] only —
-		// arguments may contain secrets). Keys are computed before the spawn but
-		// the event is emitted after it so the outcome reflects whether the
-		// command actually started.
+		// arguments may contain secrets). Keys are computed before the spawn so
+		// fail-closed remote auditing can gate execution before the child runs.
 		let keys: Vec<String> = if self.audit.is_some() {
 			let mut keys: Vec<String> = validation_result
 				.resolved
@@ -9178,6 +9498,34 @@ impl Secrets {
 		for key in config_excluded {
 			cmd.env_remove(key);
 		}
+		// Scrub bootstrap provider credentials and remote audit credentials from
+		// the child environment unless explicitly declared as a secret in the
+		// active resolved surface.
+		for key in SENSITIVE_CHILD_ENV_VARS {
+			if !validation_result.resolved.secrets.contains_key(*key) {
+				cmd.env_remove(key);
+			}
+		}
+
+		// Under fail-closed remote auditing, persist the Run event BEFORE
+		// launching the child so secrets are never executed without a durable
+		// audit record.
+		let fail_closed = self
+			.audit
+			.as_ref()
+			.is_some_and(|logger| logger.is_fail_closed());
+		if fail_closed {
+			self.record_checked(
+				AuditAction::Run,
+				&validation_result.resolved.profile,
+				AuditOutcome::Started,
+				AuditFields {
+					keys: &keys,
+					command: command.first().map(String::as_str),
+					..Default::default()
+				},
+			)?;
+		}
 
 		// Set up Unix signal handling before `spawn`: when Monosecret is PID 1,
 		// the kernel ignores terminating signals with their default disposition,
@@ -9187,21 +9535,35 @@ impl Secrets {
 
 		if let Some(matcher) = matcher {
 			let status = crate::redaction::run(cmd, matcher, |spawned| {
-				self.record(
-					AuditAction::Run,
-					&validation_result.resolved.profile,
-					if spawned.is_ok() {
-						AuditOutcome::Started
-					} else {
-						AuditOutcome::Error
-					},
-					AuditFields {
-						keys: &keys,
-						command: command.first().map(String::as_str),
-						error_kind: spawned.as_ref().err().map(|_| "io"),
-						..Default::default()
-					},
-				);
+				if !fail_closed {
+					self.record(
+						AuditAction::Run,
+						&validation_result.resolved.profile,
+						if spawned.is_ok() {
+							AuditOutcome::Started
+						} else {
+							AuditOutcome::Error
+						},
+						AuditFields {
+							keys: &keys,
+							command: command.first().map(String::as_str),
+							error_kind: spawned.as_ref().err().map(|_| "io"),
+							..Default::default()
+						},
+					);
+				} else if spawned.is_err() {
+					self.record(
+						AuditAction::Run,
+						&validation_result.resolved.profile,
+						AuditOutcome::Error,
+						AuditFields {
+							keys: &keys,
+							command: command.first().map(String::as_str),
+							error_kind: Some("io"),
+							..Default::default()
+						},
+					);
+				}
 				#[cfg(unix)]
 				if let Ok(pid) = &spawned {
 					signal_forwarder.start(*pid);
@@ -9222,22 +9584,36 @@ impl Secrets {
 		// stdio just like `Command::status`, so behavior is otherwise unchanged.
 		let child = cmd.spawn();
 
-		let (outcome, error_kind) = match &child {
-			Ok(_) => (AuditOutcome::Started, None),
-			Err(_) => (AuditOutcome::Error, Some("io")),
-		};
+		if !fail_closed {
+			let (outcome, error_kind) = match &child {
+				Ok(_) => (AuditOutcome::Started, None),
+				Err(_) => (AuditOutcome::Error, Some("io")),
+			};
 
-		self.record(
-			AuditAction::Run,
-			&validation_result.resolved.profile,
-			outcome,
-			AuditFields {
-				keys: &keys,
-				command: command.first().map(String::as_str),
-				error_kind,
-				..Default::default()
-			},
-		);
+			self.record(
+				AuditAction::Run,
+				&validation_result.resolved.profile,
+				outcome,
+				AuditFields {
+					keys: &keys,
+					command: command.first().map(String::as_str),
+					error_kind,
+					..Default::default()
+				},
+			);
+		} else if child.is_err() {
+			self.record(
+				AuditAction::Run,
+				&validation_result.resolved.profile,
+				AuditOutcome::Error,
+				AuditFields {
+					keys: &keys,
+					command: command.first().map(String::as_str),
+					error_kind: Some("io"),
+					..Default::default()
+				},
+			);
+		}
 
 		let mut child = child?;
 		#[cfg(unix)]
@@ -9270,10 +9646,36 @@ impl Secrets {
 	/// returned error (and is audited) instead of a panic. The CLI passes a
 	/// locked stdout handle.
 	pub fn export(&self, format: ExportFormat, out: &mut dyn Write) -> Result<()> {
+		self.export_impl(format, None, out)
+	}
+
+	/// Resolves selected secrets and emits them in `format`, honoring
+	/// `--include` and `--group` filters (0.6.0+).
+	pub fn export_filtered(
+		&self,
+		format: ExportFormat,
+		includes: &[String],
+		groups: &[String],
+		out: &mut dyn Write,
+	) -> Result<()> {
+		let selected = self.selected_secret_names(includes, groups)?;
+		self.export_impl(format, selected.as_ref(), out)
+	}
+
+	fn export_impl(
+		&self,
+		format: ExportFormat,
+		selected: Option<&HashSet<String>>,
+		out: &mut dyn Write,
+	) -> Result<()> {
+		self.ensure_agent_raw_access_allowed(AuditAction::Export, "export", None)?;
 		self.ensure_reason_for(AuditAction::Export, None)?;
 		let profile = self.resolve_profile_name(None);
 
-		let mut validated = match self.ensure_secrets(None, None, false) {
+		let mut validated = match self
+			.validate_audited_selected(false, Materialize::Values, selected)
+			.and_then(|outcome| outcome.map_err(validation_failure))
+		{
 			Ok(v) => v,
 			Err(e) => {
 				self.record(
@@ -9348,21 +9750,50 @@ impl Secrets {
 			Vec::new()
 		};
 
+		let fail_closed = self
+			.audit
+			.as_ref()
+			.is_some_and(|logger| logger.is_fail_closed());
+		if fail_closed {
+			self.record_checked(
+				AuditAction::Export,
+				&validated.resolved.profile,
+				AuditOutcome::Found,
+				AuditFields {
+					keys: &keys,
+					..Default::default()
+				},
+			)?;
+		}
+
 		let result = write_export(format, &entries, out);
-		self.record(
-			AuditAction::Export,
-			&validated.resolved.profile,
-			if result.is_ok() {
-				AuditOutcome::Found
-			} else {
-				AuditOutcome::Error
-			},
-			AuditFields {
-				keys: &keys,
-				error_kind: result.as_ref().err().map(MonosecretError::kind),
-				..Default::default()
-			},
-		);
+		if !fail_closed {
+			self.record(
+				AuditAction::Export,
+				&validated.resolved.profile,
+				if result.is_ok() {
+					AuditOutcome::Found
+				} else {
+					AuditOutcome::Error
+				},
+				AuditFields {
+					keys: &keys,
+					error_kind: result.as_ref().err().map(MonosecretError::kind),
+					..Default::default()
+				},
+			);
+		} else if let Err(err) = &result {
+			self.record(
+				AuditAction::Export,
+				&validated.resolved.profile,
+				AuditOutcome::Error,
+				AuditFields {
+					keys: &keys,
+					error_kind: Some(err.kind()),
+					..Default::default()
+				},
+			);
+		}
 		result?;
 
 		Ok(())
@@ -9934,6 +10365,62 @@ mod policy_tests {
 			Some(&OsString::from("secret_wins"))
 		);
 		assert_eq!(env.len(), 4);
+	}
+
+	#[test]
+	fn run_only_blocks_programmatic_raw_reads_in_cloud_sessions() {
+		let _env = crate::tests::scrub_resolution_env();
+		let mut config = crate::tests::resolve_test_config(HashMap::from([(
+			"API_KEY".to_string(),
+			crate::config::Secret {
+				description: Some("api key".to_string()),
+				default: Some("secret-fixture-value".to_string()),
+				providers: Some(vec![crate::config::ProviderRef::from("null")]),
+				..Default::default()
+			},
+		)]));
+		config.project.agent_access = Some(crate::config::AgentAccessPolicy::RunOnly);
+		let mut spec = Secrets::new(config, None, None, None).with_reason("policy check");
+		spec.cloud_env = Some("claude-cloud".to_string());
+
+		assert!(matches!(
+			spec.validate(),
+			Err(MonosecretError::AgentRawAccessBlocked { action: "validate" })
+		));
+		assert!(matches!(
+			spec.load_typed(false, |_| Ok(())),
+			Err(MonosecretError::AgentRawAccessBlocked {
+				action: "load_typed"
+			})
+		));
+		assert!(matches!(
+			spec.resolve(),
+			Err(MonosecretError::AgentRawAccessBlocked { action: "resolve" })
+		));
+		assert!(matches!(
+			spec.resolve_bytes(),
+			Err(MonosecretError::AgentRawAccessBlocked { action: "resolve" })
+		));
+		assert!(matches!(
+			spec.resolve_filtered(&["API_KEY".into()], &[]),
+			Err(MonosecretError::AgentRawAccessBlocked { action: "resolve" })
+		));
+		assert!(matches!(
+			spec.resolve_named("API_KEY"),
+			Err(MonosecretError::AgentRawAccessBlocked {
+				action: "resolve_named"
+			})
+		));
+		assert!(matches!(
+			spec.resolve_named_bytes("API_KEY"),
+			Err(MonosecretError::AgentRawAccessBlocked {
+				action: "resolve_named_bytes"
+			})
+		));
+
+		// Value-free inventory surfaces remain allowed.
+		assert!(spec.report().is_ok());
+		assert!(spec.resolve_without_values().is_ok());
 	}
 }
 
@@ -10638,6 +11125,7 @@ mod report_provider_tests {
 				providers: None,
 				groups: None,
 				scopes: None,
+				actions: None,
 			},
 			None,
 			None,
@@ -10826,6 +11314,7 @@ mod reference_routing_tests {
 				providers: None,
 				groups: None,
 				scopes: None,
+				actions: None,
 			},
 			None,
 			provider.map(String::from),

@@ -152,6 +152,11 @@ impl ResolverHandler for ResolverHandlerImpl {
 				secrets.refuse_produced_writes();
 			}
 
+			secrets.ensure_agent_raw_access_allowed(
+				crate::audit::AuditAction::Get,
+				"serve",
+				None,
+			)?;
 			secrets.validate_ipc_selection()?;
 			cleanup_stale_session_dirs_once();
 			let directory = tempfile::Builder::new()
@@ -735,8 +740,12 @@ fn map_resolver_error(error: &MonosecretError) -> RpcError {
 		}
 		// Not a provider refusal and not a missing value: this session was
 		// configured without the authority to store what the read would have
-		// produced, which is the caller's answer.
-		MonosecretError::ProducedValueWriteRefused(_) => (ErrorKind::PermissionDenied, None),
+		// produced, or agent policy blocked raw access.
+		MonosecretError::ProducedValueWriteRefused(_)
+		| MonosecretError::AgentRawAccessBlocked { .. }
+		| MonosecretError::AgentActionCommandOverrideBlocked { .. } => {
+			(ErrorKind::PermissionDenied, None)
+		}
 		_ => (ErrorKind::OperationFailed, None),
 	};
 

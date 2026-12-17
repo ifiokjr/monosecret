@@ -157,6 +157,8 @@ struct InlineProject {
 	extends: Option<Vec<String>>,
 	#[serde(default)]
 	require_reason: Option<RequireReason>,
+	#[serde(default)]
+	agent_access: Option<crate::config::AgentAccessPolicy>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -221,6 +223,8 @@ struct InlineSecret {
 	generate: Option<InlineGenerate>,
 	#[serde(default)]
 	prompt: Option<bool>,
+	#[serde(default)]
+	ephemeral: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -313,6 +317,7 @@ impl InlineSpec {
 				revision: self.project.revision.unwrap_or_else(|| "1.0".to_string()),
 				extends: self.project.extends,
 				require_reason: self.project.require_reason,
+				agent_access: self.project.agent_access,
 			},
 			profiles: self
 				.profiles
@@ -360,12 +365,14 @@ impl InlineSpec {
 						(
 							name,
 							Scope {
+								description: None,
 								secrets: scope.secrets,
 							},
 						)
 					})
 					.collect()
 			}),
+			actions: None,
 		})
 	}
 }
@@ -431,6 +438,7 @@ impl InlineSecret {
 				}
 			}),
 			prompt: self.prompt,
+			ephemeral: self.ephemeral,
 		})
 	}
 }

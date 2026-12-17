@@ -1,0 +1,50 @@
+# LeptosKit configuration for deploying the Monosecret Cloud Audit Receiver
+# via `lk dev`, `lk cloud launch`, and `lk deploy`.
+#
+# In a multi-service LeptosKit deployment (post-v0.3.0), this receiver can also
+# be declared directly inside your main application's `leptoskit.toml` as an
+# internal/public service:
+#
+#   [services.audit]
+#   package = "monosecret-audit-receiver"
+#   port = 8787
+#
+schema_version = 0
+
+[app]
+name = "monosecret-audit-receiver"
+version = "0.1.0"
+default_platform = "server"
+platforms = ["server"]
+
+[serve]
+address = "0.0.0.0"
+port = 8787
+
+[db]
+dialect = "sqlite"
+crate = "monosecret-audit-receiver"
+migrations = "migrations"
+url_env = "DATABASE_URL"
+
+[rpc]
+servers = ["https://audit.example.com"]
+
+# Example LeptosKit Cloud (`lk cloud launch` / `lk deploy`) infrastructure block.
+# Uncomment and fill in your Hetzner/DigitalOcean and Cloudflare zone metadata
+# when provisioning a dedicated host with `lk cloud launch`:
+#
+# [infra]
+# name = "monosecret-audit"
+# domain = "audit.example.com"
+# compute = "hetzner"
+# location = "hel1"
+# server_type = "cx23"
+# ssh_key_ids = [123456]
+# ssh_cidrs = ["203.0.113.10/32"]
+# account_id = "your-cloudflare-account-id"
+# zone_id = "your-cloudflare-zone-id"
+# image = "ghcr.io/your-org/monosecret-audit-receiver"
+# registry = "ghcr.io"
+# registry_username = "your-github-username"
+# secrets = ["AUDIT_INGEST_TOKEN", "AUDIT_HMAC_SECRET"]

@@ -1,0 +1,60 @@
+{
+  "responses": {
+    "https://registry.npmjs.org/@monosecret%2fcli": [
+      {
+        "status": 200,
+        "body": {
+          "name": "@monosecret/cli",
+          "dist-tags": { "latest": "0.5.1" },
+          "versions": {
+            "0.5.1": { "name": "@monosecret/cli", "version": "0.5.1" }
+          }
+        }
+      }
+    ],
+    "https://registry.npmjs.org/@monosecret%2fcli-linux-x64-gnu": [
+      {
+        "status": 200,
+        "body": {
+          "name": "@monosecret/cli-linux-x64-gnu",
+          "dist-tags": { "latest": "0.5.1" },
+          "versions": {
+            "0.5.1": { "name": "@monosecret/cli-linux-x64-gnu", "version": "0.5.1" }
+          }
+        }
+      }
+    ],
+    "https://registry.npmjs.org/@monosecret%2fskill": [
+      {
+        "status": 500,
+        "body": { "error": "internal server error" }
+      }
+    ],
+    "https://crates.io/api/v1/crates/monosecret/0.5.1": [
+      {
+        "status": 200,
+        "body": {
+          "version": { "crate": "monosecret", "num": "0.5.1", "yanked": false }
+        }
+      }
+    ],
+    "https://crates.io/api/v1/crates/monosecret_rpc/0.5.1": [
+      {
+        "status": 200,
+        "body": {
+          "version": { "crate": "monosecret_rpc", "num": "0.5.1", "yanked": false }
+        }
+      }
+    ],
+    "https://pub.dev/api/packages/monosecret": [
+      {
+        "status": 200,
+        "body": {
+          "name": "monosecret",
+          "latest": { "version": "0.5.1" },
+          "versions": [{ "version": "0.5.1" }]
+        }
+      }
+    ]
+  }
+}

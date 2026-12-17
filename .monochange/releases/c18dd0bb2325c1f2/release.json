@@ -1,0 +1,711 @@
+{
+  "schema_version": "0.10",
+  "kind": "monochange.releaseRecord",
+  "created_at": "2026-11-29T16:12:05Z",
+  "command": "release",
+  "version": "0.5.1",
+  "versions": {
+    "monosecret": "0.5.1"
+  },
+  "release_targets": [
+    {
+      "id": "monosecret",
+      "kind": "group",
+      "version": "0.5.1",
+      "version_format": "primary",
+      "tag": true,
+      "release": true,
+      "tag_name": "v0.5.1",
+      "rendered_title": "v0.5.1 (2026-11-29)",
+      "rendered_changelog_title": "[0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)",
+      "members": [
+        "rust:monosecret",
+        "rust:monosecret_derive",
+        "rust:monosecret_ffi",
+        "rust:monosecret_rpc",
+        "@monosecret/cli",
+        "@monosecret/client",
+        "@monosecret/client-darwin-arm64",
+        "@monosecret/client-linux-arm64-gnu",
+        "@monosecret/client-linux-x64-gnu",
+        "@monosecret/client-win32-x64-msvc",
+        "@monosecret/skill",
+        "@monosecret/cli-darwin-arm64",
+        "@monosecret/cli-darwin-x64",
+        "@monosecret/cli-linux-arm64-gnu",
+        "@monosecret/cli-linux-arm64-musl",
+        "@monosecret/cli-linux-x64-gnu",
+        "@monosecret/cli-linux-x64-musl",
+        "@monosecret/cli-win32-arm64-msvc",
+        "@monosecret/cli-win32-x64-msvc",
+        "dart",
+        "dart:monosecret_builder"
+      ]
+    }
+  ],
+  "released_packages": [
+    "@monosecret/cli",
+    "@monosecret/cli-darwin-arm64",
+    "@monosecret/cli-darwin-x64",
+    "@monosecret/cli-linux-arm64-gnu",
+    "@monosecret/cli-linux-arm64-musl",
+    "@monosecret/cli-linux-x64-gnu",
+    "@monosecret/cli-linux-x64-musl",
+    "@monosecret/cli-win32-arm64-msvc",
+    "@monosecret/cli-win32-x64-msvc",
+    "@monosecret/client",
+    "@monosecret/client-darwin-arm64",
+    "@monosecret/client-linux-arm64-gnu",
+    "@monosecret/client-linux-x64-gnu",
+    "@monosecret/client-win32-x64-msvc",
+    "@monosecret/skill",
+    "monosecret",
+    "monosecret_builder",
+    "monosecret_derive",
+    "monosecret_ffi",
+    "monosecret_rpc"
+  ],
+  "changed_files": [
+    "CHANGELOG.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "Package.swift",
+    "crates/monosecret/CHANGELOG.md",
+    "crates/monosecret/Cargo.toml",
+    "crates/monosecret_derive/CHANGELOG.md",
+    "crates/monosecret_derive/Cargo.toml",
+    "crates/monosecret_ffi/Cargo.toml",
+    "crates/monosecret_rpc/Cargo.toml",
+    "dart/monosecret/CHANGELOG.md",
+    "dart/monosecret/lib/src/version.dart",
+    "dart/monosecret/pubspec.yaml",
+    "dart/monosecret_builder/CHANGELOG.md",
+    "dart/monosecret_builder/pubspec.yaml",
+    "dotnet/monosecret_dotnet/src/Monosecret/Monosecret.csproj",
+    "haskell/monosecret_hs/monosecret.cabal",
+    "npm/monosecret__cli/package.json",
+    "npm/monosecret__cli-darwin-arm64/package.json",
+    "npm/monosecret__cli-darwin-x64/package.json",
+    "npm/monosecret__cli-linux-arm64-gnu/package.json",
+    "npm/monosecret__cli-linux-arm64-musl/package.json",
+    "npm/monosecret__cli-linux-x64-gnu/package.json",
+    "npm/monosecret__cli-linux-x64-musl/package.json",
+    "npm/monosecret__cli-win32-arm64-msvc/package.json",
+    "npm/monosecret__cli-win32-x64-msvc/package.json",
+    "npm/monosecret__client/package.json",
+    "npm/monosecret__client-darwin-arm64/package.json",
+    "npm/monosecret__client-linux-arm64-gnu/package.json",
+    "npm/monosecret__client-linux-x64-gnu/package.json",
+    "npm/monosecret__client-win32-x64-msvc/package.json",
+    "npm/monosecret__skill/package.json",
+    "pnpm-lock.yaml",
+    "pubspec.yaml",
+    "python/monosecret_py/pyproject.toml",
+    "ruby/monosecret_rb/monosecret_rb.gemspec"
+  ],
+  "package_publications": [
+    {
+      "package": "@monosecret/cli",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-darwin-arm64",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-darwin-x64",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-linux-arm64-gnu",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-linux-arm64-musl",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-linux-x64-gnu",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-linux-x64-musl",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-win32-arm64-msvc",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-win32-x64-msvc",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/skill",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "dart",
+      "ecosystem": "dart",
+      "registry": "pub_dev",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "dart:monosecret_builder",
+      "ecosystem": "dart",
+      "registry": "pub_dev",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "rust:monosecret",
+      "ecosystem": "cargo",
+      "registry": "crates_io",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": "ifiokjr/monosecret",
+        "workflow": "publish.yml",
+        "environment": null
+      }
+    },
+    {
+      "package": "rust:monosecret_derive",
+      "ecosystem": "cargo",
+      "registry": "crates_io",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": "ifiokjr/monosecret",
+        "workflow": "publish.yml",
+        "environment": null
+      }
+    },
+    {
+      "package": "rust:monosecret_rpc",
+      "ecosystem": "cargo",
+      "registry": "crates_io",
+      "version": "0.5.1",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": "ifiokjr/monosecret",
+        "workflow": "publish.yml",
+        "environment": null
+      }
+    }
+  ],
+  "updated_changelogs": [
+    "CHANGELOG.md",
+    "crates/monosecret/CHANGELOG.md",
+    "crates/monosecret_derive/CHANGELOG.md",
+    "dart/monosecret/CHANGELOG.md",
+    "dart/monosecret_builder/CHANGELOG.md"
+  ],
+  "deleted_changesets": [
+    ".changeset/cloud-agents.md",
+    ".changeset/sync-upstream-and-ai-logins.md"
+  ],
+  "changesets": [
+    {
+      "path": ".changeset/cloud-agents.md",
+      "summary": "Add auditable cloud coding-agent workflows and actions",
+      "details": "- **Cloud bootstrap & diagnostics (`monosecret cloud`)**:\n  - Add `monosecret cloud init`, `monosecret cloud doctor [--json]`, and `monosecret cloud install-op` for Claude Code Cloud, Antigravity, Cursor Cloud, and OpenAI Codex Cloud.\n  - Add `scripts/install.sh` (mirrored at `docs/public/install.sh`) to install `monosecret`, automatically provision the official 1Password CLI (`op`) into `~/.local/share/monosecret/bin/op` with HTTPS/redirect/size/SHA-256 checks, and configure cloud defaults.\n- **Secret-blind execution & declarative `[actions]`**:\n  - Add `[actions.<name>]` in `monosecret.toml` (with `description`, optional `profile`, `scope`, `groups`, and argv `command = [...]`) and `monosecret run --action <name>`.\n  - Enforce monotonic `agent_access = \"run_only\"` across `get`, `export`, `env`, `serve`, programmatic SDK resolution, and pinned `action.command` overrides, while scrubbing Monosecret/provider control variables from spawned child processes.\n- **Remote audit persistence & `leptoskit` receiver**:\n  - Add `[audit.remote]` / `MONOSECRET_AUDIT_*` HTTPS webhook delivery with monotonic configuration, `X-Monosecret-Signature-256` HMAC-SHA256 signing, `environment` and `declared_action` metadata, and optional `fail_closed` enforcement.\n  - Add the `leptoskit`-powered (`leptoskit_axum`, `leptoskit_db`, `leptoskit_rpc`) audit receiver in `examples/audit-receiver/`, update `@monosecret/skill`, and document cloud agent workflows.",
+      "targets": [
+        {
+          "id": "rust:monosecret",
+          "kind": "package",
+          "bump": "minor",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "feat"
+        },
+        {
+          "id": "rust:monosecret_derive",
+          "kind": "package",
+          "bump": "patch",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "fix"
+        },
+        {
+          "id": "@monosecret/skill",
+          "kind": "package",
+          "bump": "minor",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "feat"
+        }
+      ],
+      "context": {
+        "provider": "github",
+        "host": "github.com",
+        "capabilities": {
+          "commit_web_urls": true,
+          "actor_profiles": true,
+          "review_request_lookup": true,
+          "related_issues": true,
+          "issue_comments": true
+        },
+        "introduced": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "24de20eb636359bc3dcb9641cd85ae7e03ffd51b",
+            "short_sha": "24de20e",
+            "url": "https://github.com/ifiokjr/monosecret/commit/24de20eb636359bc3dcb9641cd85ae7e03ffd51b",
+            "authored_at": "2026-11-29T10:42:23Z",
+            "committed_at": "2026-11-29T10:42:23Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#119",
+            "title": "feat: add auditable cloud coding-agent workflows, actions, and remote audit",
+            "url": "https://github.com/ifiokjr/monosecret/pull/119",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "last_updated": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "24de20eb636359bc3dcb9641cd85ae7e03ffd51b",
+            "short_sha": "24de20e",
+            "url": "https://github.com/ifiokjr/monosecret/commit/24de20eb636359bc3dcb9641cd85ae7e03ffd51b",
+            "authored_at": "2026-11-29T10:42:23Z",
+            "committed_at": "2026-11-29T10:42:23Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#119",
+            "title": "feat: add auditable cloud coding-agent workflows, actions, and remote audit",
+            "url": "https://github.com/ifiokjr/monosecret/pull/119",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "related_issues": []
+      }
+    },
+    {
+      "path": ".changeset/sync-upstream-and-ai-logins.md",
+      "summary": "Sync SecretSpec features, new providers, and AI logins",
+      "details": "- **New & upgraded providers (43 total)**:\n  - Add the `sqlite` provider (`sqlite:PATH[?history=true]`) with opt-in append-only SHA-256 hash-chained history and `monosecret verify-history` / `Provider::verify_history()`.\n  - Add the hardened, native-async, read-only `bt-pws` (BeyondTrust Password Safe) provider supporting API key + run-as + PAT/MFA and OAuth client credentials, with enforced HTTPS on remote endpoints, disabled redirects, URI credential rejection, and explicit sign-out error reporting.\n  - Upgrade the `infisical` provider with Infisical CLI (`>= 0.44.0`) login fallback, `?personal=true` personal overrides, and deferred withheld-value refusal on batch reads.\n  - Add Bitwarden (`bw`) `session` provider credential support and SOPS (`sops`) secret deletion support.\n- **Core runtime & CLI upgrades**:\n  - Add native `AsyncProvider` / `ProviderBase` / `SyncProviderAdapter` / `AsyncProviderAdapter` provider APIs.\n  - Add automatic child stdout/stderr output redaction in `monosecret run`, terminal-aware ANSI control preservation (`TerminalRedactionStream`), and `RedactionStream::end_region()`.\n  - Add memory-backed `as_path` file delivery (`FileLease`, `FileStorageMode::FileLease`, `Secrets::set_as_path_materializer`) and `file_lease_id` / `release_files` / `read_file` support across FFI and all language SDKs.\n  - Add `monosecret config show` (computed configuration with provenance), `monosecret run --config-env <inherit|clear>`, and `monosecret add --optional | --required`.\n  - Fix `monosecret check` temp-file cleanup, `monosecret check --json` / `--explain` streaming, and double-wrapped undeclared secret diagnostics.\n- **AI coding agent integrations & documentation**:\n  - Update `monosecret claude`, add `monosecret codex` (OpenAI Codex CLI native command-backed bearer auth), and add `monosecret pi` (Pi coding agent `!command` auth covering 30+ AI providers).\n  - Add comprehensive documentation for AI coding agents (including Google Antigravity CLI, Gemini CLI, and other agents) and a dedicated **Monosecret vs. SecretSpec** comparison guide.",
+      "targets": [
+        {
+          "id": "rust:monosecret",
+          "kind": "package",
+          "bump": "minor",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "feat"
+        },
+        {
+          "id": "rust:monosecret_ffi",
+          "kind": "package",
+          "bump": "minor",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "feat"
+        },
+        {
+          "id": "rust:monosecret_rpc",
+          "kind": "package",
+          "bump": "patch",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "fix"
+        },
+        {
+          "id": "@monosecret/client",
+          "kind": "package",
+          "bump": "minor",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "feat"
+        },
+        {
+          "id": "dart",
+          "kind": "package",
+          "bump": "minor",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "feat"
+        }
+      ],
+      "context": {
+        "provider": "github",
+        "host": "github.com",
+        "capabilities": {
+          "commit_web_urls": true,
+          "actor_profiles": true,
+          "review_request_lookup": true,
+          "related_issues": true,
+          "issue_comments": true
+        },
+        "introduced": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "d9ccae92a8d53f0c13bb9dce5f7ecbed63ed135b",
+            "short_sha": "d9ccae9",
+            "url": "https://github.com/ifiokjr/monosecret/commit/d9ccae92a8d53f0c13bb9dce5f7ecbed63ed135b",
+            "authored_at": "2026-11-24T13:58:01Z",
+            "committed_at": "2026-11-24T13:58:01Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#116",
+            "title": "feat: sync upstream SecretSpec, add sqlite/bt-pws providers, codex/pi AI logins, and docs comparison",
+            "url": "https://github.com/ifiokjr/monosecret/pull/116",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "last_updated": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "d218054a076c966a6a6a88ff2977e35b0108cbf2",
+            "short_sha": "d218054",
+            "url": "https://github.com/ifiokjr/monosecret/commit/d218054a076c966a6a6a88ff2977e35b0108cbf2",
+            "authored_at": "2026-11-29T16:07:07Z",
+            "committed_at": "2026-11-29T16:07:07Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#121",
+            "title": "ci(release): require live registry evidence before finalizing a release",
+            "url": "https://github.com/ifiokjr/monosecret/pull/121",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "related_issues": []
+      }
+    }
+  ],
+  "changelogs": [
+    {
+      "owner_id": "monosecret",
+      "owner_kind": "group",
+      "output": "default",
+      "stream": "default",
+      "path": "CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)",
+        "summary": [
+          "Grouped release for `monosecret`."
+        ],
+        "sections": [
+          {
+            "title": "Features",
+            "collapsed": false,
+            "entries": [
+              "#### Add auditable cloud coding-agent workflows and actions\n\n_Packages:_ 🟠 _rust:monosecret_, 🟠 _@monosecret/skill_, 🟢 _rust:monosecret_derive_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #119](https://github.com/ifiokjr/monosecret/pull/119)\n\n- **Cloud bootstrap & diagnostics (`monosecret cloud`)**:\n  - Add `monosecret cloud init`, `monosecret cloud doctor [--json]`, and `monosecret cloud install-op` for Claude Code Cloud, Antigravity, Cursor Cloud, and OpenAI Codex Cloud.\n  - Add `scripts/install.sh` (mirrored at `docs/public/install.sh`) to install `monosecret`, automatically provision the official 1Password CLI (`op`) into `~/.local/share/monosecret/bin/op` with HTTPS/redirect/size/SHA-256 checks, and configure cloud defaults.\n- **Secret-blind execution & declarative `[actions]`**:\n  - Add `[actions.<name>]` in `monosecret.toml` (with `description`, optional `profile`, `scope`, `groups`, and argv `command = [...]`) and `monosecret run --action <name>`.\n  - Enforce monotonic `agent_access = \"run_only\"` across `get`, `export`, `env`, `serve`, programmatic SDK resolution, and pinned `action.command` overrides, while scrubbing Monosecret/provider control variables from spawned child processes.\n- **Remote audit persistence & `leptoskit` receiver**:\n  - Add `[audit.remote]` / `MONOSECRET_AUDIT_*` HTTPS webhook delivery with monotonic configuration, `X-Monosecret-Signature-256` HMAC-SHA256 signing, `environment` and `declared_action` metadata, and optional `fail_closed` enforcement.\n  - Add the `leptoskit`-powered (`leptoskit_axum`, `leptoskit_db`, `leptoskit_rpc`) audit receiver in `examples/audit-receiver/`, update `@monosecret/skill`, and document cloud agent workflows.",
+              "#### Sync SecretSpec features, new providers, and AI logins\n\n_Packages:_ 🟠 _rust:monosecret_, 🟠 _rust:monosecret_ffi_, 🟠 _@monosecret/client_, 🟠 _dart_, 🟢 _rust:monosecret_rpc_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #116](https://github.com/ifiokjr/monosecret/pull/116)\n\n- **New & upgraded providers (43 total)**:\n  - Add the `sqlite` provider (`sqlite:PATH[?history=true]`) with opt-in append-only SHA-256 hash-chained history and `monosecret verify-history` / `Provider::verify_history()`.\n  - Add the hardened, native-async, read-only `bt-pws` (BeyondTrust Password Safe) provider supporting API key + run-as + PAT/MFA and OAuth client credentials, with enforced HTTPS on remote endpoints, disabled redirects, URI credential rejection, and explicit sign-out error reporting.\n  - Upgrade the `infisical` provider with Infisical CLI (`>= 0.44.0`) login fallback, `?personal=true` personal overrides, and deferred withheld-value refusal on batch reads.\n  - Add Bitwarden (`bw`) `session` provider credential support and SOPS (`sops`) secret deletion support.\n- **Core runtime & CLI upgrades**:\n  - Add native `AsyncProvider` / `ProviderBase` / `SyncProviderAdapter` / `AsyncProviderAdapter` provider APIs.\n  - Add automatic child stdout/stderr output redaction in `monosecret run`, terminal-aware ANSI control preservation (`TerminalRedactionStream`), and `RedactionStream::end_region()`.\n  - Add memory-backed `as_path` file delivery (`FileLease`, `FileStorageMode::FileLease`, `Secrets::set_as_path_materializer`) and `file_lease_id` / `release_files` / `read_file` support across FFI and all language SDKs.\n  - Add `monosecret config show` (computed configuration with provenance), `monosecret run --config-env <inherit|clear>`, and `monosecret add --optional | --required`.\n  - Fix `monosecret check` temp-file cleanup, `monosecret check --json` / `--explain` streaming, and double-wrapped undeclared secret diagnostics.\n- **AI coding agent integrations & documentation**:\n  - Update `monosecret claude`, add `monosecret codex` (OpenAI Codex CLI native command-backed bearer auth), and add `monosecret pi` (Pi coding agent `!command` auth covering 30+ AI providers).\n  - Add comprehensive documentation for AI coding agents (including Google Antigravity CLI, Gemini CLI, and other agents) and a dedicated **Monosecret vs. SecretSpec** comparison guide."
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)\n\nGrouped release for `monosecret`.\n\n### Features\n\n#### Add auditable cloud coding-agent workflows and actions\n\n_Packages:_ 🟠 _rust:monosecret_, 🟠 _@monosecret/skill_, 🟢 _rust:monosecret_derive_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #119](https://github.com/ifiokjr/monosecret/pull/119)\n\n- **Cloud bootstrap & diagnostics (`monosecret cloud`)**:\n  - Add `monosecret cloud init`, `monosecret cloud doctor [--json]`, and `monosecret cloud install-op` for Claude Code Cloud, Antigravity, Cursor Cloud, and OpenAI Codex Cloud.\n  - Add `scripts/install.sh` (mirrored at `docs/public/install.sh`) to install `monosecret`, automatically provision the official 1Password CLI (`op`) into `~/.local/share/monosecret/bin/op` with HTTPS/redirect/size/SHA-256 checks, and configure cloud defaults.\n- **Secret-blind execution & declarative `[actions]`**:\n  - Add `[actions.<name>]` in `monosecret.toml` (with `description`, optional `profile`, `scope`, `groups`, and argv `command = [...]`) and `monosecret run --action <name>`.\n  - Enforce monotonic `agent_access = \"run_only\"` across `get`, `export`, `env`, `serve`, programmatic SDK resolution, and pinned `action.command` overrides, while scrubbing Monosecret/provider control variables from spawned child processes.\n- **Remote audit persistence & `leptoskit` receiver**:\n  - Add `[audit.remote]` / `MONOSECRET_AUDIT_*` HTTPS webhook delivery with monotonic configuration, `X-Monosecret-Signature-256` HMAC-SHA256 signing, `environment` and `declared_action` metadata, and optional `fail_closed` enforcement.\n  - Add the `leptoskit`-powered (`leptoskit_axum`, `leptoskit_db`, `leptoskit_rpc`) audit receiver in `examples/audit-receiver/`, update `@monosecret/skill`, and document cloud agent workflows.\n\n#### Sync SecretSpec features, new providers, and AI logins\n\n_Packages:_ 🟠 _rust:monosecret_, 🟠 _rust:monosecret_ffi_, 🟠 _@monosecret/client_, 🟠 _dart_, 🟢 _rust:monosecret_rpc_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #116](https://github.com/ifiokjr/monosecret/pull/116)\n\n- **New & upgraded providers (43 total)**:\n  - Add the `sqlite` provider (`sqlite:PATH[?history=true]`) with opt-in append-only SHA-256 hash-chained history and `monosecret verify-history` / `Provider::verify_history()`.\n  - Add the hardened, native-async, read-only `bt-pws` (BeyondTrust Password Safe) provider supporting API key + run-as + PAT/MFA and OAuth client credentials, with enforced HTTPS on remote endpoints, disabled redirects, URI credential rejection, and explicit sign-out error reporting.\n  - Upgrade the `infisical` provider with Infisical CLI (`>= 0.44.0`) login fallback, `?personal=true` personal overrides, and deferred withheld-value refusal on batch reads.\n  - Add Bitwarden (`bw`) `session` provider credential support and SOPS (`sops`) secret deletion support.\n- **Core runtime & CLI upgrades**:\n  - Add native `AsyncProvider` / `ProviderBase` / `SyncProviderAdapter` / `AsyncProviderAdapter` provider APIs.\n  - Add automatic child stdout/stderr output redaction in `monosecret run`, terminal-aware ANSI control preservation (`TerminalRedactionStream`), and `RedactionStream::end_region()`.\n  - Add memory-backed `as_path` file delivery (`FileLease`, `FileStorageMode::FileLease`, `Secrets::set_as_path_materializer`) and `file_lease_id` / `release_files` / `read_file` support across FFI and all language SDKs.\n  - Add `monosecret config show` (computed configuration with provenance), `monosecret run --config-env <inherit|clear>`, and `monosecret add --optional | --required`.\n  - Fix `monosecret check` temp-file cleanup, `monosecret check --json` / `--explain` streaming, and double-wrapped undeclared secret diagnostics.\n- **AI coding agent integrations & documentation**:\n  - Update `monosecret claude`, add `monosecret codex` (OpenAI Codex CLI native command-backed bearer auth), and add `monosecret pi` (Pi coding agent `!command` auth covering 30+ AI providers).\n  - Add comprehensive documentation for AI coding agents (including Google Antigravity CLI, Gemini CLI, and other agents) and a dedicated **Monosecret vs. SecretSpec** comparison guide."
+    },
+    {
+      "owner_id": "rust:monosecret",
+      "owner_kind": "package",
+      "output": "default",
+      "stream": "default",
+      "path": "crates/monosecret/CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)",
+        "summary": [],
+        "sections": [
+          {
+            "title": "Features",
+            "collapsed": false,
+            "entries": [
+              "#### Add auditable cloud coding-agent workflows and actions\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #119](https://github.com/ifiokjr/monosecret/pull/119)\n\n- **Cloud bootstrap & diagnostics (`monosecret cloud`)**:\n  - Add `monosecret cloud init`, `monosecret cloud doctor [--json]`, and `monosecret cloud install-op` for Claude Code Cloud, Antigravity, Cursor Cloud, and OpenAI Codex Cloud.\n  - Add `scripts/install.sh` (mirrored at `docs/public/install.sh`) to install `monosecret`, automatically provision the official 1Password CLI (`op`) into `~/.local/share/monosecret/bin/op` with HTTPS/redirect/size/SHA-256 checks, and configure cloud defaults.\n- **Secret-blind execution & declarative `[actions]`**:\n  - Add `[actions.<name>]` in `monosecret.toml` (with `description`, optional `profile`, `scope`, `groups`, and argv `command = [...]`) and `monosecret run --action <name>`.\n  - Enforce monotonic `agent_access = \"run_only\"` across `get`, `export`, `env`, `serve`, programmatic SDK resolution, and pinned `action.command` overrides, while scrubbing Monosecret/provider control variables from spawned child processes.\n- **Remote audit persistence & `leptoskit` receiver**:\n  - Add `[audit.remote]` / `MONOSECRET_AUDIT_*` HTTPS webhook delivery with monotonic configuration, `X-Monosecret-Signature-256` HMAC-SHA256 signing, `environment` and `declared_action` metadata, and optional `fail_closed` enforcement.\n  - Add the `leptoskit`-powered (`leptoskit_axum`, `leptoskit_db`, `leptoskit_rpc`) audit receiver in `examples/audit-receiver/`, update `@monosecret/skill`, and document cloud agent workflows.",
+              "#### Sync SecretSpec features, new providers, and AI logins\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #116](https://github.com/ifiokjr/monosecret/pull/116)\n\n- **New & upgraded providers (43 total)**:\n  - Add the `sqlite` provider (`sqlite:PATH[?history=true]`) with opt-in append-only SHA-256 hash-chained history and `monosecret verify-history` / `Provider::verify_history()`.\n  - Add the hardened, native-async, read-only `bt-pws` (BeyondTrust Password Safe) provider supporting API key + run-as + PAT/MFA and OAuth client credentials, with enforced HTTPS on remote endpoints, disabled redirects, URI credential rejection, and explicit sign-out error reporting.\n  - Upgrade the `infisical` provider with Infisical CLI (`>= 0.44.0`) login fallback, `?personal=true` personal overrides, and deferred withheld-value refusal on batch reads.\n  - Add Bitwarden (`bw`) `session` provider credential support and SOPS (`sops`) secret deletion support.\n- **Core runtime & CLI upgrades**:\n  - Add native `AsyncProvider` / `ProviderBase` / `SyncProviderAdapter` / `AsyncProviderAdapter` provider APIs.\n  - Add automatic child stdout/stderr output redaction in `monosecret run`, terminal-aware ANSI control preservation (`TerminalRedactionStream`), and `RedactionStream::end_region()`.\n  - Add memory-backed `as_path` file delivery (`FileLease`, `FileStorageMode::FileLease`, `Secrets::set_as_path_materializer`) and `file_lease_id` / `release_files` / `read_file` support across FFI and all language SDKs.\n  - Add `monosecret config show` (computed configuration with provenance), `monosecret run --config-env <inherit|clear>`, and `monosecret add --optional | --required`.\n  - Fix `monosecret check` temp-file cleanup, `monosecret check --json` / `--explain` streaming, and double-wrapped undeclared secret diagnostics.\n- **AI coding agent integrations & documentation**:\n  - Update `monosecret claude`, add `monosecret codex` (OpenAI Codex CLI native command-backed bearer auth), and add `monosecret pi` (Pi coding agent `!command` auth covering 30+ AI providers).\n  - Add comprehensive documentation for AI coding agents (including Google Antigravity CLI, Gemini CLI, and other agents) and a dedicated **Monosecret vs. SecretSpec** comparison guide."
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)\n\n### Features\n\n#### Add auditable cloud coding-agent workflows and actions\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #119](https://github.com/ifiokjr/monosecret/pull/119)\n\n- **Cloud bootstrap & diagnostics (`monosecret cloud`)**:\n  - Add `monosecret cloud init`, `monosecret cloud doctor [--json]`, and `monosecret cloud install-op` for Claude Code Cloud, Antigravity, Cursor Cloud, and OpenAI Codex Cloud.\n  - Add `scripts/install.sh` (mirrored at `docs/public/install.sh`) to install `monosecret`, automatically provision the official 1Password CLI (`op`) into `~/.local/share/monosecret/bin/op` with HTTPS/redirect/size/SHA-256 checks, and configure cloud defaults.\n- **Secret-blind execution & declarative `[actions]`**:\n  - Add `[actions.<name>]` in `monosecret.toml` (with `description`, optional `profile`, `scope`, `groups`, and argv `command = [...]`) and `monosecret run --action <name>`.\n  - Enforce monotonic `agent_access = \"run_only\"` across `get`, `export`, `env`, `serve`, programmatic SDK resolution, and pinned `action.command` overrides, while scrubbing Monosecret/provider control variables from spawned child processes.\n- **Remote audit persistence & `leptoskit` receiver**:\n  - Add `[audit.remote]` / `MONOSECRET_AUDIT_*` HTTPS webhook delivery with monotonic configuration, `X-Monosecret-Signature-256` HMAC-SHA256 signing, `environment` and `declared_action` metadata, and optional `fail_closed` enforcement.\n  - Add the `leptoskit`-powered (`leptoskit_axum`, `leptoskit_db`, `leptoskit_rpc`) audit receiver in `examples/audit-receiver/`, update `@monosecret/skill`, and document cloud agent workflows.\n\n#### Sync SecretSpec features, new providers, and AI logins\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #116](https://github.com/ifiokjr/monosecret/pull/116)\n\n- **New & upgraded providers (43 total)**:\n  - Add the `sqlite` provider (`sqlite:PATH[?history=true]`) with opt-in append-only SHA-256 hash-chained history and `monosecret verify-history` / `Provider::verify_history()`.\n  - Add the hardened, native-async, read-only `bt-pws` (BeyondTrust Password Safe) provider supporting API key + run-as + PAT/MFA and OAuth client credentials, with enforced HTTPS on remote endpoints, disabled redirects, URI credential rejection, and explicit sign-out error reporting.\n  - Upgrade the `infisical` provider with Infisical CLI (`>= 0.44.0`) login fallback, `?personal=true` personal overrides, and deferred withheld-value refusal on batch reads.\n  - Add Bitwarden (`bw`) `session` provider credential support and SOPS (`sops`) secret deletion support.\n- **Core runtime & CLI upgrades**:\n  - Add native `AsyncProvider` / `ProviderBase` / `SyncProviderAdapter` / `AsyncProviderAdapter` provider APIs.\n  - Add automatic child stdout/stderr output redaction in `monosecret run`, terminal-aware ANSI control preservation (`TerminalRedactionStream`), and `RedactionStream::end_region()`.\n  - Add memory-backed `as_path` file delivery (`FileLease`, `FileStorageMode::FileLease`, `Secrets::set_as_path_materializer`) and `file_lease_id` / `release_files` / `read_file` support across FFI and all language SDKs.\n  - Add `monosecret config show` (computed configuration with provenance), `monosecret run --config-env <inherit|clear>`, and `monosecret add --optional | --required`.\n  - Fix `monosecret check` temp-file cleanup, `monosecret check --json` / `--explain` streaming, and double-wrapped undeclared secret diagnostics.\n- **AI coding agent integrations & documentation**:\n  - Update `monosecret claude`, add `monosecret codex` (OpenAI Codex CLI native command-backed bearer auth), and add `monosecret pi` (Pi coding agent `!command` auth covering 30+ AI providers).\n  - Add comprehensive documentation for AI coding agents (including Google Antigravity CLI, Gemini CLI, and other agents) and a dedicated **Monosecret vs. SecretSpec** comparison guide."
+    },
+    {
+      "owner_id": "rust:monosecret_derive",
+      "owner_kind": "package",
+      "output": "default",
+      "stream": "default",
+      "path": "crates/monosecret_derive/CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)",
+        "summary": [],
+        "sections": [
+          {
+            "title": "Fixes",
+            "collapsed": false,
+            "entries": [
+              "#### Add auditable cloud coding-agent workflows and actions\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #119](https://github.com/ifiokjr/monosecret/pull/119)\n\n- **Cloud bootstrap & diagnostics (`monosecret cloud`)**:\n  - Add `monosecret cloud init`, `monosecret cloud doctor [--json]`, and `monosecret cloud install-op` for Claude Code Cloud, Antigravity, Cursor Cloud, and OpenAI Codex Cloud.\n  - Add `scripts/install.sh` (mirrored at `docs/public/install.sh`) to install `monosecret`, automatically provision the official 1Password CLI (`op`) into `~/.local/share/monosecret/bin/op` with HTTPS/redirect/size/SHA-256 checks, and configure cloud defaults.\n- **Secret-blind execution & declarative `[actions]`**:\n  - Add `[actions.<name>]` in `monosecret.toml` (with `description`, optional `profile`, `scope`, `groups`, and argv `command = [...]`) and `monosecret run --action <name>`.\n  - Enforce monotonic `agent_access = \"run_only\"` across `get`, `export`, `env`, `serve`, programmatic SDK resolution, and pinned `action.command` overrides, while scrubbing Monosecret/provider control variables from spawned child processes.\n- **Remote audit persistence & `leptoskit` receiver**:\n  - Add `[audit.remote]` / `MONOSECRET_AUDIT_*` HTTPS webhook delivery with monotonic configuration, `X-Monosecret-Signature-256` HMAC-SHA256 signing, `environment` and `declared_action` metadata, and optional `fail_closed` enforcement.\n  - Add the `leptoskit`-powered (`leptoskit_axum`, `leptoskit_db`, `leptoskit_rpc`) audit receiver in `examples/audit-receiver/`, update `@monosecret/skill`, and document cloud agent workflows."
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)\n\n### Fixes\n\n#### Add auditable cloud coding-agent workflows and actions\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #119](https://github.com/ifiokjr/monosecret/pull/119)\n\n- **Cloud bootstrap & diagnostics (`monosecret cloud`)**:\n  - Add `monosecret cloud init`, `monosecret cloud doctor [--json]`, and `monosecret cloud install-op` for Claude Code Cloud, Antigravity, Cursor Cloud, and OpenAI Codex Cloud.\n  - Add `scripts/install.sh` (mirrored at `docs/public/install.sh`) to install `monosecret`, automatically provision the official 1Password CLI (`op`) into `~/.local/share/monosecret/bin/op` with HTTPS/redirect/size/SHA-256 checks, and configure cloud defaults.\n- **Secret-blind execution & declarative `[actions]`**:\n  - Add `[actions.<name>]` in `monosecret.toml` (with `description`, optional `profile`, `scope`, `groups`, and argv `command = [...]`) and `monosecret run --action <name>`.\n  - Enforce monotonic `agent_access = \"run_only\"` across `get`, `export`, `env`, `serve`, programmatic SDK resolution, and pinned `action.command` overrides, while scrubbing Monosecret/provider control variables from spawned child processes.\n- **Remote audit persistence & `leptoskit` receiver**:\n  - Add `[audit.remote]` / `MONOSECRET_AUDIT_*` HTTPS webhook delivery with monotonic configuration, `X-Monosecret-Signature-256` HMAC-SHA256 signing, `environment` and `declared_action` metadata, and optional `fail_closed` enforcement.\n  - Add the `leptoskit`-powered (`leptoskit_axum`, `leptoskit_db`, `leptoskit_rpc`) audit receiver in `examples/audit-receiver/`, update `@monosecret/skill`, and document cloud agent workflows."
+    },
+    {
+      "owner_id": "dart",
+      "owner_kind": "package",
+      "output": "default",
+      "stream": "default",
+      "path": "dart/monosecret/CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)",
+        "summary": [],
+        "sections": [
+          {
+            "title": "Features",
+            "collapsed": false,
+            "entries": [
+              "#### Sync SecretSpec features, new providers, and AI logins\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #116](https://github.com/ifiokjr/monosecret/pull/116)\n\n- **New & upgraded providers (43 total)**:\n  - Add the `sqlite` provider (`sqlite:PATH[?history=true]`) with opt-in append-only SHA-256 hash-chained history and `monosecret verify-history` / `Provider::verify_history()`.\n  - Add the hardened, native-async, read-only `bt-pws` (BeyondTrust Password Safe) provider supporting API key + run-as + PAT/MFA and OAuth client credentials, with enforced HTTPS on remote endpoints, disabled redirects, URI credential rejection, and explicit sign-out error reporting.\n  - Upgrade the `infisical` provider with Infisical CLI (`>= 0.44.0`) login fallback, `?personal=true` personal overrides, and deferred withheld-value refusal on batch reads.\n  - Add Bitwarden (`bw`) `session` provider credential support and SOPS (`sops`) secret deletion support.\n- **Core runtime & CLI upgrades**:\n  - Add native `AsyncProvider` / `ProviderBase` / `SyncProviderAdapter` / `AsyncProviderAdapter` provider APIs.\n  - Add automatic child stdout/stderr output redaction in `monosecret run`, terminal-aware ANSI control preservation (`TerminalRedactionStream`), and `RedactionStream::end_region()`.\n  - Add memory-backed `as_path` file delivery (`FileLease`, `FileStorageMode::FileLease`, `Secrets::set_as_path_materializer`) and `file_lease_id` / `release_files` / `read_file` support across FFI and all language SDKs.\n  - Add `monosecret config show` (computed configuration with provenance), `monosecret run --config-env <inherit|clear>`, and `monosecret add --optional | --required`.\n  - Fix `monosecret check` temp-file cleanup, `monosecret check --json` / `--explain` streaming, and double-wrapped undeclared secret diagnostics.\n- **AI coding agent integrations & documentation**:\n  - Update `monosecret claude`, add `monosecret codex` (OpenAI Codex CLI native command-backed bearer auth), and add `monosecret pi` (Pi coding agent `!command` auth covering 30+ AI providers).\n  - Add comprehensive documentation for AI coding agents (including Google Antigravity CLI, Gemini CLI, and other agents) and a dedicated **Monosecret vs. SecretSpec** comparison guide."
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)\n\n### Features\n\n#### Sync SecretSpec features, new providers, and AI logins\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #116](https://github.com/ifiokjr/monosecret/pull/116)\n\n- **New & upgraded providers (43 total)**:\n  - Add the `sqlite` provider (`sqlite:PATH[?history=true]`) with opt-in append-only SHA-256 hash-chained history and `monosecret verify-history` / `Provider::verify_history()`.\n  - Add the hardened, native-async, read-only `bt-pws` (BeyondTrust Password Safe) provider supporting API key + run-as + PAT/MFA and OAuth client credentials, with enforced HTTPS on remote endpoints, disabled redirects, URI credential rejection, and explicit sign-out error reporting.\n  - Upgrade the `infisical` provider with Infisical CLI (`>= 0.44.0`) login fallback, `?personal=true` personal overrides, and deferred withheld-value refusal on batch reads.\n  - Add Bitwarden (`bw`) `session` provider credential support and SOPS (`sops`) secret deletion support.\n- **Core runtime & CLI upgrades**:\n  - Add native `AsyncProvider` / `ProviderBase` / `SyncProviderAdapter` / `AsyncProviderAdapter` provider APIs.\n  - Add automatic child stdout/stderr output redaction in `monosecret run`, terminal-aware ANSI control preservation (`TerminalRedactionStream`), and `RedactionStream::end_region()`.\n  - Add memory-backed `as_path` file delivery (`FileLease`, `FileStorageMode::FileLease`, `Secrets::set_as_path_materializer`) and `file_lease_id` / `release_files` / `read_file` support across FFI and all language SDKs.\n  - Add `monosecret config show` (computed configuration with provenance), `monosecret run --config-env <inherit|clear>`, and `monosecret add --optional | --required`.\n  - Fix `monosecret check` temp-file cleanup, `monosecret check --json` / `--explain` streaming, and double-wrapped undeclared secret diagnostics.\n- **AI coding agent integrations & documentation**:\n  - Update `monosecret claude`, add `monosecret codex` (OpenAI Codex CLI native command-backed bearer auth), and add `monosecret pi` (Pi coding agent `!command` auth covering 30+ AI providers).\n  - Add comprehensive documentation for AI coding agents (including Google Antigravity CLI, Gemini CLI, and other agents) and a dedicated **Monosecret vs. SecretSpec** comparison guide."
+    },
+    {
+      "owner_id": "dart:monosecret_builder",
+      "owner_kind": "package",
+      "output": "default",
+      "stream": "default",
+      "path": "dart/monosecret_builder/CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)",
+        "summary": [],
+        "sections": [
+          {
+            "title": "Changed",
+            "collapsed": false,
+            "entries": [
+              "- **No package-specific changes were recorded; `monosecret_builder` was updated to 0.5.1 as part of group `monosecret`.**"
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)\n\n### Changed\n\n- **No package-specific changes were recorded; `monosecret_builder` was updated to 0.5.1 as part of group `monosecret`.**"
+    }
+  ],
+  "provider": {
+    "kind": "github",
+    "owner": "ifiokjr",
+    "repo": "monosecret",
+    "host": null
+  }
+}

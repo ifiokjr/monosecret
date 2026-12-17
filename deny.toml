@@ -25,6 +25,7 @@ unmaintained = "workspace"
 ignore = [
   { id = "RUSTSEC-2023-0071", reason = "rsa: Marvin-attack timing side channel with no fixed upstream release. The crate generates RSA keys for the x509 and ssh generators and never decrypts attacker-supplied ciphertexts, so the decryption oracle the attack needs is not exposed. Retire when rsa ships a constant-time release." },
   { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5: timing variability in constant-time operations. Reached only through elliptic-curve 0.13 (p256 key generation) and cx448 (pgp curve448 keys), neither of which has a release on the fixed 0.7 line. Key generation runs locally in the CLI with no remote timing oracle. Retire when elliptic-curve and pgp move to crypto-bigint >= 0.7.6." },
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3: AVX-512 backend scalar multiplication can produce incorrect outputs. All four v0.5.1 x86-64 release builds used nightly Rust and can select the affected backend on CPUs with AVX-512 IFMA and VL. Rust source builds depend on the consumer toolchain and CPU. The maintainer accepted this exposure for v0.5.1: https://github.com/ifiokjr/monosecret/issues/123. Remove when the dependency graph contains no affected dalek version." },
 ]
 
 [licenses]

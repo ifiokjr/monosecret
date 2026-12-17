@@ -32,6 +32,7 @@ Commands:
   claude          Manage Claude Code API credential integration (0.4.0+)
   codex           Manage OpenAI Codex API-key integration
   pi              Manage Pi coding agent API-key integration
+  cloud           Bootstrap, diagnose, and manage cloud coding-agent environments
   import          Import secrets from a provider to another provider
   cache           Manage cached provider values (0.17+)
   serve           Serve one `monosecret.resolver/1` session over stdin and stdout (0.4.0+)

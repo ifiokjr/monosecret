@@ -5,6 +5,128 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.5](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.5) (2026-12-15)
+
+Grouped release for `monosecret`.
+
+### Fixes
+
+#### Update the OpenPGP dependency
+
+_Packages:_ 🟢 _rust:monosecret_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #132](https://github.com/ifiokjr/monosecret/pull/132)
+
+Upgrade `pgp` from 0.20.0 to 0.22.1 to include the fix for
+[CVE-2026-152081](https://github.com/advisories/GHSA-4vxg-2w9c-g4c9).
+
+Require `serde_json` 1.0.157 to address RUSTSEC-2026-0649, RUSTSEC-2026-0650
+and RUSTSEC-2026-0659. Refresh the locked Serde crates to 1.0.230 to avoid
+the yanked 1.0.229 release.
+
+## [0.5.4](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.4) (2026-11-30)
+
+Grouped release for `monosecret`.
+
+### Fixes
+
+#### Ship executable npm CLI binaries
+
+_Packages:_ 🟢 _@monosecret/cli_, 🟢 _@monosecret/cli-darwin-arm64_, 🟢 _@monosecret/cli-darwin-x64_, 🟢 _@monosecret/cli-linux-arm64-gnu_, 🟢 _@monosecret/cli-linux-arm64-musl_, 🟢 _@monosecret/cli-linux-x64-gnu_, 🟢 _@monosecret/cli-linux-x64-musl_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #128](https://github.com/ifiokjr/monosecret/pull/128)
+
+The 0.5.x platform tarballs stored `bin/monosecret` as mode 0644, so
+`@monosecret/cli` found the native binary and then failed with
+`spawnSync ... EACCES` on macOS and Linux. pnpm packs every member as 0644
+unless the publish manifest names it in `bin` or
+`publishConfig.executableFiles`; the chmod in `build-packages.js` only reached
+the staging copy that npm's older packer preserved.
+
+Declare `bin/monosecret` in `publishConfig.executableFiles` for every Unix
+platform package, and pack each one in CI to check the archive mode and run the
+extracted CLI.
+
+## [0.5.3](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.3) (2026-11-30)
+
+Grouped release for `monosecret`.
+
+### Features
+
+#### Add ephemeral secrets and 1Password live OTP resolution
+
+_Packages:_ 🟠 _rust:monosecret_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #117](https://github.com/ifiokjr/monosecret/pull/117)
+
+- **1Password OTP resolution (`type = "otp"`)**:
+  - Resolve live one-time password codes instead of stored `otpauth://` seeds via `op read --no-newline "op://...?attribute=otp"`, `op item get --otp`, and the `totp` field of batched `op item get --format json` responses.
+  - Detect non-`OTP` field types and missing OTP fields with clear errors, and never silently fall back to the `otpauth://` seed or `op inject` on batched or single reads.
+  - Reject `monosecret set` and `monosecret delete` on `type = "otp"` declarations so OTP seeds stay managed directly in the provider.
+- **Ephemeral on-demand secrets (`ephemeral = true`)**:
+  - Exclude `ephemeral = true` declarations from default profile resolution (`run`, `export`, `env`, `check`, `validate`, `resolve`, `import`, and typed codegen), resolving them only when explicitly named via `get`, `--include`, a `[scopes]` list, `resolve_named`, or `serve`.
+  - Add `--include` and `--group` filtering to `monosecret export` (`Secrets::export_filtered`), matching `run` and `env`.
+  - Structurally refuse caching for `ephemeral = true` and `type = "otp"` secrets at the `cache.rs` boundary (`Cacheability`, `CacheEncodeError::EphemeralSecret`, `CacheEntryStatus::RefusedEphemeral`), on `ProviderValue`, during route planning (`plan.rs`), and in cache read/write helpers (`secrets.rs`).
+
+## [0.5.2](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.2) (2026-11-30)
+
+Grouped release for `monosecret`.
+
+### Fixes
+
+#### Harden release binaries against RUSTSEC-2026-0620
+
+_Packages:_ 🟢 _rust:monosecret_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #124](https://github.com/ifiokjr/monosecret/pull/124) · _Related issues:_ [#123](https://github.com/ifiokjr/monosecret/issues/123)
+
+Release jobs now force `RUSTUP_TOOLCHAIN=stable`, assert that the active and cross-sysroot `rustc` are stable, and refuse to upload unless every `curve25519-dalek` build-script output carries a backend cfg with no `cargo:rustc-cfg=nightly` and no AVX-512 cfg. The CLI archives and C ABI payloads are staged first and only the verified roster is uploaded.
+
+This is a **binary distribution mitigation**, not a dependency repair. The published release archives and npm platform packages for x86-64 no longer take the affected backend, but source consumers of the crates still resolve `curve25519-dalek` 4.1.3 through `age` 0.12 and `pgp` 0.20: no fixed 4.x release exists (4.2.0 remains in the affected range), and the fixed 5.1.0 needs `ed25519-dalek` 3 / `x25519-dalek` 3 with upstream `age` and `pgp` releases that require `^5`. Source-consumer exposure is tracked in https://github.com/ifiokjr/monosecret/issues/123.
+
+## [0.5.1](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.1) (2026-11-29)
+
+Grouped release for `monosecret`.
+
+### Features
+
+#### Add auditable cloud coding-agent workflows and actions
+
+_Packages:_ 🟠 _rust:monosecret_, 🟠 _@monosecret/skill_, 🟢 _rust:monosecret_derive_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #119](https://github.com/ifiokjr/monosecret/pull/119)
+
+- **Cloud bootstrap & diagnostics (`monosecret cloud`)**:
+  - Add `monosecret cloud init`, `monosecret cloud doctor [--json]`, and `monosecret cloud install-op` for Claude Code Cloud, Antigravity, Cursor Cloud, and OpenAI Codex Cloud.
+  - Add `scripts/install.sh` (mirrored at `docs/public/install.sh`) to install `monosecret`, automatically provision the official 1Password CLI (`op`) into `~/.local/share/monosecret/bin/op` with HTTPS/redirect/size/SHA-256 checks, and configure cloud defaults.
+- **Secret-blind execution & declarative `[actions]`**:
+  - Add `[actions.<name>]` in `monosecret.toml` (with `description`, optional `profile`, `scope`, `groups`, and argv `command = [...]`) and `monosecret run --action <name>`.
+  - Enforce monotonic `agent_access = "run_only"` across `get`, `export`, `env`, `serve`, programmatic SDK resolution, and pinned `action.command` overrides, while scrubbing Monosecret/provider control variables from spawned child processes.
+- **Remote audit persistence & `leptoskit` receiver**:
+  - Add `[audit.remote]` / `MONOSECRET_AUDIT_*` HTTPS webhook delivery with monotonic configuration, `X-Monosecret-Signature-256` HMAC-SHA256 signing, `environment` and `declared_action` metadata, and optional `fail_closed` enforcement.
+  - Add the `leptoskit`-powered (`leptoskit_axum`, `leptoskit_db`, `leptoskit_rpc`) audit receiver in `examples/audit-receiver/`, update `@monosecret/skill`, and document cloud agent workflows.
+
+#### Sync SecretSpec features, new providers, and AI logins
+
+_Packages:_ 🟠 _rust:monosecret_, 🟠 _rust:monosecret_ffi_, 🟠 _@monosecret/client_, 🟠 _dart_, 🟢 _rust:monosecret_rpc_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #116](https://github.com/ifiokjr/monosecret/pull/116)
+
+- **New & upgraded providers (43 total)**:
+  - Add the `sqlite` provider (`sqlite:PATH[?history=true]`) with opt-in append-only SHA-256 hash-chained history and `monosecret verify-history` / `Provider::verify_history()`.
+  - Add the hardened, native-async, read-only `bt-pws` (BeyondTrust Password Safe) provider supporting API key + run-as + PAT/MFA and OAuth client credentials, with enforced HTTPS on remote endpoints, disabled redirects, URI credential rejection, and explicit sign-out error reporting.
+  - Upgrade the `infisical` provider with Infisical CLI (`>= 0.44.0`) login fallback, `?personal=true` personal overrides, and deferred withheld-value refusal on batch reads.
+  - Add Bitwarden (`bw`) `session` provider credential support and SOPS (`sops`) secret deletion support.
+- **Core runtime & CLI upgrades**:
+  - Add native `AsyncProvider` / `ProviderBase` / `SyncProviderAdapter` / `AsyncProviderAdapter` provider APIs.
+  - Add automatic child stdout/stderr output redaction in `monosecret run`, terminal-aware ANSI control preservation (`TerminalRedactionStream`), and `RedactionStream::end_region()`.
+  - Add memory-backed `as_path` file delivery (`FileLease`, `FileStorageMode::FileLease`, `Secrets::set_as_path_materializer`) and `file_lease_id` / `release_files` / `read_file` support across FFI and all language SDKs.
+  - Add `monosecret config show` (computed configuration with provenance), `monosecret run --config-env <inherit|clear>`, and `monosecret add --optional | --required`.
+  - Fix `monosecret check` temp-file cleanup, `monosecret check --json` / `--explain` streaming, and double-wrapped undeclared secret diagnostics.
+- **AI coding agent integrations & documentation**:
+  - Update `monosecret claude`, add `monosecret codex` (OpenAI Codex CLI native command-backed bearer auth), and add `monosecret pi` (Pi coding agent `!command` auth covering 30+ AI providers).
+  - Add comprehensive documentation for AI coding agents (including Google Antigravity CLI, Gemini CLI, and other agents) and a dedicated **Monosecret vs. SecretSpec** comparison guide.
+
 ## [0.5.0](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.0) (2026-11-03)
 
 Grouped release for `monosecret`.

@@ -270,6 +270,7 @@ HAS_DEFAULT = { description = "Secret with default", required = false, default =
 			profiles: valid_profiles,
 			providers: None,
 			scopes: None,
+			actions: None,
 		};
 
 		validate_rust_identifiers(&codegen_ir(&valid_config), &mut errors);
@@ -320,6 +321,7 @@ HAS_DEFAULT = { description = "Secret with default", required = false, default =
 			profiles: invalid_profiles,
 			providers: None,
 			scopes: None,
+			actions: None,
 		};
 
 		errors.clear();
@@ -405,6 +407,7 @@ HAS_DEFAULT = { description = "Secret with default", required = false, default =
 			profiles: keyword_profiles,
 			providers: None,
 			scopes: None,
+			actions: None,
 		};
 
 		validate_rust_identifiers(&codegen_ir(&keyword_config), &mut errors);
@@ -488,6 +491,7 @@ HAS_DEFAULT = { description = "Secret with default", required = false, default =
 			profiles: duplicate_profiles,
 			providers: None,
 			scopes: None,
+			actions: None,
 		};
 
 		validate_rust_identifiers(&codegen_ir(&duplicate_config), &mut errors);
@@ -548,6 +552,7 @@ HAS_DEFAULT = { description = "Secret with default", required = false, default =
 			profiles: valid_profiles,
 			providers: None,
 			scopes: None,
+			actions: None,
 		};
 
 		validate_profile_identifiers(&codegen_ir(&valid_config), &mut errors);
@@ -583,6 +588,7 @@ HAS_DEFAULT = { description = "Secret with default", required = false, default =
 			profiles: invalid_profiles,
 			providers: None,
 			scopes: None,
+			actions: None,
 		};
 
 		errors.clear();
@@ -721,6 +727,7 @@ HAS_DEFAULT = { description = "Secret with default", required = false, default =
 			profiles: valid_profiles,
 			providers: None,
 			scopes: None,
+			actions: None,
 		};
 
 		let result = validate_config_for_codegen(&codegen_ir(&valid_config));
@@ -768,6 +775,7 @@ HAS_DEFAULT = { description = "Secret with default", required = false, default =
 			profiles: invalid_profiles,
 			providers: None,
 			scopes: None,
+			actions: None,
 		};
 
 		let result = validate_config_for_codegen(&codegen_ir(&invalid_config));
