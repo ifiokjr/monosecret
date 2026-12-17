@@ -33,9 +33,12 @@ use leptoskit_axum::tower_http::limit::RequestBodyLimitLayer;
 use leptoskit_db::Context as DbContext;
 use leptoskit_db::Db;
 use leptoskit_db::DbError;
+use leptoskit_db::Dialect;
 use leptoskit_db::Id;
 use leptoskit_db::Json as DbJson;
 use leptoskit_db::Migration;
+use leptoskit_db::MigrationError;
+use leptoskit_db::PoolOptions;
 use leptoskit_db::Timestamp;
 use leptoskit_db::migrations;
 use leptoskit_db::table;
@@ -61,8 +64,33 @@ pub const MAX_QUERY_LIMIT: u64 = 500;
 /// Header carrying the optional HMAC-SHA256 payload signature (`sha256=<hex>`).
 pub const SIGNATURE_HEADER: &str = "X-Monosecret-Signature-256";
 
-/// Embedded `LeptosKit` database migrations from `migrations/`.
+/// Embedded `LeptosKit` SQLite migrations from `migrations/`.
 pub static MIGRATIONS: &[Migration] = migrations!("migrations");
+
+/// Embedded `LeptosKit` PostgreSQL migrations from `migrations-postgres/`.
+pub static POSTGRES_MIGRATIONS: &[Migration] = migrations!("migrations-postgres");
+
+/// Returns the embedded migrations for the connected database dialect.
+pub fn migrations_for(db: &Db) -> &'static [Migration] {
+	match db.dialect() {
+		Dialect::Sqlite => MIGRATIONS,
+		Dialect::Postgres => POSTGRES_MIGRATIONS,
+	}
+}
+
+/// Applies the embedded migrations matching the connected database dialect.
+pub async fn migrate_database(db: &Db) -> Result<Vec<String>, MigrationError> {
+	db.migrate(migrations_for(db)).await
+}
+
+/// Connects to the configured database and applies its embedded migrations before serving.
+pub async fn startup_database(
+	database_url: &str,
+) -> Result<(Db, Vec<String>), Box<dyn std::error::Error + Send + Sync>> {
+	let db = Db::connect_with(database_url, PoolOptions { max_connections: 8 }).await?;
+	let applied = migrate_database(&db).await?;
+	Ok((db, applied))
+}
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -793,15 +821,15 @@ mod tests {
 	use leptoskit_axum::axum::http::Request;
 	use leptoskit_axum::tokio;
 	use leptoskit_axum::tower::ServiceExt as _;
+	use leptoskit_db::Connection as _;
+	use leptoskit_db::Read as _;
+	use leptoskit_db::Statement;
+	use leptoskit_db::Value as DbValue;
 	use serde_json::json;
 
 	use super::*;
 
-	async fn setup_test_router(hmac_secret: Option<&[u8]>) -> (Router, Db, Readiness) {
-		let db = Db::connect("sqlite::memory:")
-			.await
-			.expect("connect sqlite");
-		db.migrate(MIGRATIONS).await.expect("run migrations");
+	fn test_router(db: Db, hmac_secret: Option<&[u8]>) -> (Router, Readiness) {
 		let readiness = Readiness::new();
 		let migrations_check = readiness.check("migrations");
 		migrations_check.pass();
@@ -809,7 +837,16 @@ mod tests {
 			["test-token-1", "test-token-2"],
 			hmac_secret.map(<[u8]>::to_vec),
 		);
-		let router = build_router(AppState::new(db.clone(), config), &readiness);
+		let router = build_router(AppState::new(db, config), &readiness);
+		(router, readiness)
+	}
+
+	async fn setup_test_router(hmac_secret: Option<&[u8]>) -> (Router, Db, Readiness) {
+		let (db, applied) = startup_database("sqlite::memory:")
+			.await
+			.expect("startup sqlite");
+		assert_eq!(applied, vec!["0001_audit_events".to_owned()]);
+		let (router, readiness) = test_router(db.clone(), hmac_secret);
 		(router, db, readiness)
 	}
 
@@ -855,6 +892,445 @@ mod tests {
 			.expect("collect body")
 			.to_bytes();
 		serde_json::from_slice(&bytes).expect("parse json response")
+	}
+
+	async fn assert_signed_ingest_replay_and_readback(
+		router: &Router,
+		db: &Db,
+		secret: &[u8],
+		event_id: &str,
+		cloud_env: &str,
+	) {
+		let router = Router::clone(router);
+		let body = sample_event_json(event_id, cloud_env);
+		let signature = sign_payload(secret, &body);
+
+		// First delivery (using rotated second token) is persisted.
+		let first = router
+			.clone()
+			.oneshot(
+				Request::post("/v1/events")
+					.header("content-type", "application/json")
+					.header("authorization", "Bearer test-token-2")
+					.header(SIGNATURE_HEADER, &signature)
+					.body(Body::from(body.clone()))
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(first.status(), StatusCode::ACCEPTED);
+		let first_json: IngestResponse =
+			serde_json::from_value(read_body(first).await).expect("ingest response");
+		assert!(first_json.accepted);
+		assert!(!first_json.deduplicated);
+		assert_eq!(first_json.event_id, event_id);
+
+		// Replay of the same event_id returns 202 with deduplicated = true.
+		let replay = router
+			.clone()
+			.oneshot(
+				Request::post("/v1/events")
+					.header("content-type", "application/json")
+					.header("authorization", "Bearer test-token-1")
+					.header(SIGNATURE_HEADER, &signature)
+					.body(Body::from(body))
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(replay.status(), StatusCode::ACCEPTED);
+		let replay_json: IngestResponse =
+			serde_json::from_value(read_body(replay).await).expect("replay response");
+		assert!(replay_json.accepted);
+		assert!(replay_json.deduplicated);
+		assert_eq!(replay_json.record_id, first_json.record_id);
+		assert_eq!(AuditEventRecord::query().count(db).await.expect("count"), 1);
+
+		// Query via REST GET /v1/events?cloud_env=<cloud_env>.
+		let rest_path = format!("/v1/events?cloud_env={cloud_env}");
+		let rest_resp = router
+			.clone()
+			.oneshot(
+				Request::get(rest_path)
+					.header("authorization", "Bearer test-token-1")
+					.body(Body::empty())
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(rest_resp.status(), StatusCode::OK);
+		let rest_list: EventsListResponse =
+			serde_json::from_value(read_body(rest_resp).await).expect("list response");
+		assert_eq!(rest_list.count, 1);
+		let first_row = rest_list.events.first().expect("one row");
+		assert_eq!(first_row.event_id, event_id);
+		assert_eq!(first_row.cloud_env.as_deref(), Some(cloud_env));
+		assert_eq!(first_row.declared_action.as_deref(), Some("deploy-preview"));
+
+		// Filter mismatch returns empty list.
+		let empty_rest = router
+			.clone()
+			.oneshot(
+				Request::get("/v1/events?cloud_env=antigravity")
+					.header("authorization", "Bearer test-token-1")
+					.body(Body::empty())
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(empty_rest.status(), StatusCode::OK);
+		let empty_list: EventsListResponse =
+			serde_json::from_value(read_body(empty_rest).await).expect("empty list");
+		assert_eq!(empty_list.count, 0);
+
+		let rpc_body =
+			serde_json::to_vec(&json!({ "cloud_env": cloud_env })).expect("serialize rpc request");
+
+		// Unauthenticated leptoskit_rpc POST /api/list_audit_events is rejected with 401.
+		let rpc_unauth = router
+			.clone()
+			.oneshot(
+				Request::post("/api/list_audit_events")
+					.header("content-type", "application/json")
+					.body(Body::from(rpc_body.clone()))
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(rpc_unauth.status(), StatusCode::UNAUTHORIZED);
+
+		// Authenticated leptoskit_rpc POST /api/list_audit_events succeeds with 200.
+		let rpc_resp = router
+			.oneshot(
+				Request::post("/api/list_audit_events")
+					.header("content-type", "application/json")
+					.header("authorization", "Bearer test-token-1")
+					.body(Body::from(rpc_body))
+					.expect("request"),
+			)
+			.await
+			.expect("response");
+		assert_eq!(rpc_resp.status(), StatusCode::OK);
+		let rpc_rows: Vec<PublicAuditEventRecord> =
+			serde_json::from_value(read_body(rpc_resp).await).expect("rpc response");
+		assert_eq!(rpc_rows.len(), 1);
+		assert_eq!(rpc_rows.first().expect("rpc row").event_id, event_id);
+	}
+
+	#[tokio::test]
+	async fn selects_dialect_migrations_and_preserves_sqlite_checksum() {
+		let db = Db::connect("sqlite::memory:")
+			.await
+			.expect("connect sqlite");
+		assert_eq!(db.dialect(), Dialect::Sqlite);
+		assert!(std::ptr::eq(migrations_for(&db), MIGRATIONS));
+		assert_eq!(MIGRATIONS.len(), 1);
+		assert_eq!(POSTGRES_MIGRATIONS.len(), 1);
+		let [sqlite_migration] = MIGRATIONS else {
+			panic!("expected one embedded SQLite migration");
+		};
+		let [postgres_migration] = POSTGRES_MIGRATIONS else {
+			panic!("expected one embedded PostgreSQL migration");
+		};
+		assert_eq!(sqlite_migration.name, "0001_audit_events");
+		assert_eq!(postgres_migration.name, "0001_audit_events");
+		assert_eq!(
+			sqlite_migration.checksum,
+			"305a6e3e95f656839eaf7e57a4d91f60e1ded34af9c18d5c3ecae88bd2b65d11"
+		);
+		assert_ne!(sqlite_migration.checksum, postgres_migration.checksum);
+		assert!(sqlite_migration.sql.contains("STRICT"));
+		assert!(postgres_migration.sql.contains("jsonb"));
+		assert!(postgres_migration.sql.contains("timestamptz"));
+		assert!(!postgres_migration.sql.contains("STRICT"));
+		assert!(!postgres_migration.sql.contains("IF NOT EXISTS"));
+		assert!(!postgres_migration.sql.contains("DROP "));
+	}
+
+	#[tokio::test]
+	async fn rejects_postgres_migration_on_sqlite_and_selects_sqlite_afterward() {
+		let db = Db::connect("sqlite::memory:")
+			.await
+			.expect("connect sqlite");
+		let error = db
+			.migrate(POSTGRES_MIGRATIONS)
+			.await
+			.expect_err("PostgreSQL migration must fail on SQLite");
+		match error {
+			MigrationError::Failed { name, .. } => assert_eq!(name, "0001_audit_events"),
+			other => panic!("unexpected migration error: {other:?}"),
+		}
+		assert_eq!(
+			db.applied_migrations().await.expect("migration history"),
+			Vec::<String>::new()
+		);
+
+		assert_eq!(
+			migrate_database(&db)
+				.await
+				.expect("apply SQLite migrations"),
+			vec!["0001_audit_events".to_owned()]
+		);
+	}
+
+	#[tokio::test]
+	async fn fails_closed_on_invalid_existing_schema_without_dropping_data() {
+		let db = Db::connect("sqlite::memory:")
+			.await
+			.expect("connect sqlite");
+		db.execute(Statement {
+			sql: "CREATE TABLE \"monosecret_audit_events\" (\"sentinel\" TEXT NOT NULL)".to_owned(),
+			args: Vec::new(),
+		})
+		.await
+		.expect("create conflicting table");
+		db.execute(Statement {
+			sql: "INSERT INTO \"monosecret_audit_events\" (\"sentinel\") VALUES ('keep-me')"
+				.to_owned(),
+			args: Vec::new(),
+		})
+		.await
+		.expect("insert sentinel row");
+
+		let error = migrate_database(&db)
+			.await
+			.expect_err("existing incompatible schema must fail closed");
+		match error {
+			MigrationError::Failed { name, .. } => assert_eq!(name, "0001_audit_events"),
+			other => panic!("unexpected migration error: {other:?}"),
+		}
+		let rows = db
+			.fetch(Statement {
+				sql: "SELECT \"sentinel\" FROM \"monosecret_audit_events\"".to_owned(),
+				args: Vec::new(),
+			})
+			.await
+			.expect("read sentinel row");
+		assert_eq!(rows, vec![vec![DbValue::Text("keep-me".to_owned())]]);
+		assert_eq!(
+			db.applied_migrations().await.expect("migration history"),
+			Vec::<String>::new()
+		);
+	}
+
+	#[cfg(feature = "postgres")]
+	const POSTGRES_TEST_DATABASE_URL_ENV: &str = "MONOSECRET_AUDIT_TEST_DATABASE_URL";
+
+	fn parse_local_postgres_test_database_url(raw: &str) -> Result<String, &'static str> {
+		if raw.is_empty() {
+			return Err("test database URL must not be empty");
+		}
+		if raw.chars().any(|c| c.is_whitespace() || c.is_control()) {
+			return Err("test database URL must not contain whitespace or control characters");
+		}
+		let rest = raw
+			.strip_prefix("postgres://")
+			.or_else(|| raw.strip_prefix("postgresql://"))
+			.ok_or("test database URL must use postgres:// or postgresql://")?;
+		if rest.contains('?') || rest.contains('#') {
+			return Err("test database URL must not contain query parameters or fragments");
+		}
+		let (before_path, database) = rest
+			.split_once('/')
+			.ok_or("test database URL must include a database name")?;
+		if database.is_empty()
+			|| !database
+				.chars()
+				.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+		{
+			return Err("test database name must be a single ASCII identifier");
+		}
+		if before_path.contains(',') {
+			return Err("test database URL must target a single host");
+		}
+		let authority = match before_path.rsplit_once('@') {
+			Some((userinfo, authority)) => {
+				if userinfo.is_empty() || userinfo.contains('@') {
+					return Err("test database URL has invalid credentials");
+				}
+				authority
+			}
+			None => before_path,
+		};
+		let port = if let Some(bracketed) = authority.strip_prefix('[') {
+			let (host, remainder) = bracketed
+				.split_once(']')
+				.ok_or("test database URL has an invalid bracketed host")?;
+			if host != "::1" {
+				return Err("test database URL host must be 127.0.0.1, localhost, or [::1]");
+			}
+			remainder
+				.strip_prefix(':')
+				.ok_or("test database URL must include host and port")?
+		} else {
+			let (host, port) = authority
+				.rsplit_once(':')
+				.ok_or("test database URL must include host and port")?;
+			if !matches!(host, "127.0.0.1" | "localhost") {
+				return Err("test database URL host must be 127.0.0.1, localhost, or [::1]");
+			}
+			port
+		};
+		if port.is_empty()
+			|| port.starts_with('0')
+			|| !port.bytes().all(|byte| byte.is_ascii_digit())
+		{
+			return Err("test database URL port must be an integer from 1 to 65535");
+		}
+		if port.parse::<u16>().is_err() {
+			return Err("test database URL port must be an integer from 1 to 65535");
+		}
+		Ok(raw.to_owned())
+	}
+
+	#[cfg(feature = "postgres")]
+	fn opt_in_local_postgres_test_database_url() -> Result<Option<String>, &'static str> {
+		match std::env::var(POSTGRES_TEST_DATABASE_URL_ENV) {
+			Ok(raw) if raw.is_empty() => Ok(None),
+			Ok(raw) => parse_local_postgres_test_database_url(&raw).map(Some),
+			Err(std::env::VarError::NotPresent) => Ok(None),
+			Err(std::env::VarError::NotUnicode(_)) => Err("test database URL must be valid UTF-8"),
+		}
+	}
+
+	#[test]
+	fn postgres_test_database_url_accepts_only_strict_local_fixture_forms() {
+		const ACCEPTED: &[&str] = &[
+			"postgres://postgres@127.0.0.1:5432/audit_test",
+			"postgresql://postgres@127.0.0.1:5432/audit_test",
+			"postgres://postgres@localhost:5432/audit_test",
+			"postgres://postgres@[::1]:5432/audit_test",
+			"postgres://user:password@127.0.0.1:6432/audit-test_1",
+			"postgres://127.0.0.1:5432/audit_test",
+		];
+		const REJECTED: &[&str] = &[
+			"",
+			"not-a-url",
+			"http://postgres@127.0.0.1:5432/audit_test",
+			"POSTGRES://postgres@127.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.1/audit_test",
+			"postgres://postgres@localhost/audit_test",
+			"postgres://postgres@[::1]/audit_test",
+			"postgres://postgres@127.0.0.1:0/audit_test",
+			"postgres://postgres@127.0.0.1:65536/audit_test",
+			"postgres://postgres@127.0.0.1:05432/audit_test",
+			"postgres://postgres@127.0.0.1:5432x/audit_test",
+			"postgres://postgres@127.0.0.1:5432/",
+			"postgres://postgres@127.0.0.1:5432/audit_test/extra",
+			"postgres://postgres@10.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.2:5432/audit_test",
+			"postgres://postgres@db.example.com:5432/audit_test",
+			"postgres://postgres@127.0.0.1,127.0.0.1:5432/audit_test",
+			"postgres://postgres@localhost,127.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.1:5432,127.0.0.1:5432/audit_test",
+			"postgres://postgres@[::1,127.0.0.1]:5432/audit_test",
+			"postgres://postgres@[127.0.0.1]:5432/audit_test",
+			"postgres://postgres@::1:5432/audit_test",
+			"postgres://postgres@[::1]:5432/audit_test?host=127.0.0.1",
+			"postgres://postgres@127.0.0.1:5432/audit_test?host=evil.example",
+			"postgres://postgres@127.0.0.1:5432/audit_test?hostaddr=10.0.0.1",
+			"postgres://postgres@127.0.0.1:5432/audit_test?port=6543",
+			"postgres://postgres@127.0.0.1:5432/audit_test?sslmode=disable",
+			"postgres://postgres@127.0.0.1:5432/audit_test?options=-csearch_path=evil",
+			"postgres://postgres@127.0.0.1:5432/audit_test#fragment",
+			"postgres://user@name@127.0.0.1:5432/audit_test",
+			"postgres://@127.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.1:5432/audit%2Ftest",
+			"postgres://postgres@127.0.0.1:5432/audit test",
+			" postgres://postgres@127.0.0.1:5432/audit_test",
+			"postgres://postgres@127.0.0.1:5432/audit_test ",
+			"postgres://postgres@127.0.0.1:5432/audit_test\n",
+		];
+		for url in ACCEPTED {
+			assert_eq!(
+				parse_local_postgres_test_database_url(url),
+				Ok((*url).to_owned())
+			);
+		}
+		for url in REJECTED {
+			let error = parse_local_postgres_test_database_url(url)
+				.expect_err("test database URL must be rejected");
+			assert_ne!(error, "");
+		}
+
+		let leaked = parse_local_postgres_test_database_url(
+			"postgres://user:do-not-log-this@10.0.0.1:5432/audit_test?host=evil.example",
+		)
+		.expect_err("non-local URL with credentials must be rejected");
+		assert!(!leaked.contains("do-not-log-this"));
+		assert!(!leaked.contains("10.0.0.1"));
+		assert!(!leaked.contains("evil.example"));
+		assert!(!leaked.contains("postgres://"));
+	}
+
+	#[cfg(feature = "postgres")]
+	#[tokio::test]
+	async fn postgres_startup_replay_and_readback_against_opt_in_local_database() {
+		let database_url = match opt_in_local_postgres_test_database_url() {
+			Ok(Some(url)) => url,
+			Ok(None) => {
+				eprintln!(
+					"skipping real PostgreSQL regression: set {POSTGRES_TEST_DATABASE_URL_ENV} to \
+					 an empty disposable local database URL"
+				);
+				return;
+			}
+			Err(reason) => panic!("invalid {POSTGRES_TEST_DATABASE_URL_ENV}: {reason}"),
+		};
+
+		let inspector = Db::connect(&database_url)
+			.await
+			.expect("connect opt-in PostgreSQL test database");
+		assert_eq!(inspector.dialect(), Dialect::Postgres);
+		let existing = inspector
+			.fetch(Statement {
+				sql: "SELECT to_regclass('monosecret_audit_events') IS NOT NULL OR \
+				 to_regclass('_leptoskit_migrations') IS NOT NULL"
+					.to_owned(),
+				args: Vec::new(),
+			})
+			.await
+			.expect("inspect opt-in PostgreSQL test database");
+		assert_eq!(
+			existing,
+			vec![vec![DbValue::Bool(false)]],
+			"refusing to touch pre-existing audit schema or migration history; supply an empty \
+			 disposable database"
+		);
+		drop(inspector);
+
+		let (db, applied) = startup_database(&database_url)
+			.await
+			.expect("PostgreSQL startup migrations");
+		assert_eq!(applied, vec!["0001_audit_events".to_owned()]);
+		assert_eq!(db.dialect(), Dialect::Postgres);
+		assert!(
+			migrations_for(&db)
+				.iter()
+				.zip(POSTGRES_MIGRATIONS)
+				.all(|(selected, expected)| selected == expected)
+		);
+		assert_eq!(
+			migrate_database(&db)
+				.await
+				.expect("rerun startup migrations"),
+			Vec::<String>::new()
+		);
+		assert_eq!(
+			db.applied_migrations().await.expect("migration history"),
+			vec!["0001_audit_events".to_owned()]
+		);
+
+		let secret = b"pg-regression-secret";
+		let (router, _readiness) = test_router(db.clone(), Some(secret));
+		assert_signed_ingest_replay_and_readback(
+			&router,
+			&db,
+			secret,
+			"evt-pg-valid-001",
+			"postgres-ci",
+		)
+		.await;
 	}
 
 	#[tokio::test]
@@ -989,118 +1465,14 @@ mod tests {
 	async fn accepts_signed_event_deduplicates_replay_and_queries_via_rest_and_rpc() {
 		let secret = b"signing-secret-xyz";
 		let (router, db, _readiness) = setup_test_router(Some(secret)).await;
-		let body = sample_event_json("evt-valid-001", "claude-cloud");
-		let signature = sign_payload(secret, &body);
-
-		// First delivery (using rotated second token) is persisted.
-		let first = router
-			.clone()
-			.oneshot(
-				Request::post("/v1/events")
-					.header("content-type", "application/json")
-					.header("authorization", "Bearer test-token-2")
-					.header(SIGNATURE_HEADER, &signature)
-					.body(Body::from(body.clone()))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(first.status(), StatusCode::ACCEPTED);
-		let first_json: IngestResponse =
-			serde_json::from_value(read_body(first).await).expect("ingest response");
-		assert!(first_json.accepted);
-		assert!(!first_json.deduplicated);
-		assert_eq!(first_json.event_id, "evt-valid-001");
-
-		// Replay of the same event_id returns 202 with deduplicated = true.
-		let replay = router
-			.clone()
-			.oneshot(
-				Request::post("/v1/events")
-					.header("content-type", "application/json")
-					.header("authorization", "Bearer test-token-1")
-					.header(SIGNATURE_HEADER, &signature)
-					.body(Body::from(body))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(replay.status(), StatusCode::ACCEPTED);
-		let replay_json: IngestResponse =
-			serde_json::from_value(read_body(replay).await).expect("replay response");
-		assert!(replay_json.accepted);
-		assert!(replay_json.deduplicated);
-		assert_eq!(replay_json.record_id, first_json.record_id);
-		assert_eq!(
-			AuditEventRecord::query().count(&db).await.expect("count"),
-			1
-		);
-
-		// Query via REST GET /v1/events?cloud_env=claude-cloud
-		let rest_resp = router
-			.clone()
-			.oneshot(
-				Request::get("/v1/events?cloud_env=claude-cloud")
-					.header("authorization", "Bearer test-token-1")
-					.body(Body::empty())
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(rest_resp.status(), StatusCode::OK);
-		let rest_list: EventsListResponse =
-			serde_json::from_value(read_body(rest_resp).await).expect("list response");
-		assert_eq!(rest_list.count, 1);
-		let first_row = rest_list.events.first().expect("one row");
-		assert_eq!(first_row.event_id, "evt-valid-001");
-		assert_eq!(first_row.cloud_env.as_deref(), Some("claude-cloud"));
-		assert_eq!(first_row.declared_action.as_deref(), Some("deploy-preview"));
-
-		// Filter mismatch returns empty list.
-		let empty_rest = router
-			.clone()
-			.oneshot(
-				Request::get("/v1/events?cloud_env=antigravity")
-					.header("authorization", "Bearer test-token-1")
-					.body(Body::empty())
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(empty_rest.status(), StatusCode::OK);
-		let empty_list: EventsListResponse =
-			serde_json::from_value(read_body(empty_rest).await).expect("empty list");
-		assert_eq!(empty_list.count, 0);
-
-		// Unauthenticated leptoskit_rpc POST /api/list_audit_events is rejected with 401.
-		let rpc_unauth = router
-			.clone()
-			.oneshot(
-				Request::post("/api/list_audit_events")
-					.header("content-type", "application/json")
-					.body(Body::from(r#"{"cloud_env":"claude-cloud"}"#))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(rpc_unauth.status(), StatusCode::UNAUTHORIZED);
-
-		// Authenticated leptoskit_rpc POST /api/list_audit_events succeeds with 200.
-		let rpc_resp = router
-			.oneshot(
-				Request::post("/api/list_audit_events")
-					.header("content-type", "application/json")
-					.header("authorization", "Bearer test-token-1")
-					.body(Body::from(r#"{"cloud_env":"claude-cloud"}"#))
-					.expect("request"),
-			)
-			.await
-			.expect("response");
-		assert_eq!(rpc_resp.status(), StatusCode::OK);
-		let rpc_rows: Vec<PublicAuditEventRecord> =
-			serde_json::from_value(read_body(rpc_resp).await).expect("rpc response");
-		assert_eq!(rpc_rows.len(), 1);
-		assert_eq!(rpc_rows.first().expect("rpc row").event_id, "evt-valid-001");
+		assert_signed_ingest_replay_and_readback(
+			&router,
+			&db,
+			secret,
+			"evt-valid-001",
+			"claude-cloud",
+		)
+		.await;
 	}
 
 	#[tokio::test]
