@@ -77,11 +77,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796978074,
-        "narHash": "sha256-3ytk/PrTnyaL5YXjtIaWcEhrleAOAPi/POrM+LOHEYo=",
+        "lastModified": 1797510856,
+        "narHash": "sha256-Qrbek8quN2PFeg5j+a1c/2mph8arsiBLiazwgmZDIOE=",
         "owner": "ifiokjr",
         "repo": "nixpkgs",
-        "rev": "9f72df62aa05078267c9646e344ff364555e2b7f",
+        "rev": "5eb78e11dc68073b016b0762565e1a5b65822549",
         "type": "github"
       },
       "original": {
