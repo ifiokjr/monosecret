@@ -154,6 +154,20 @@ fn adds_concealed_fields_and_only_missing_sections() {
 }
 
 #[test]
+fn first_section_is_created_and_linked_to_the_new_field() {
+	let addr = native(Some("Build"), "token");
+	let doc = json!({"id":"item-id","title":TITLE,"category":"SECURE_NOTE","fields":[]});
+	let (result, calls) = run(Address::Native(&addr), Value::Null, doc);
+	result.unwrap();
+	let edited = calls.stdin.unwrap();
+	let id = edited["sections"][0]["id"].as_str().unwrap();
+	assert_ne!(id, "");
+	assert_eq!(edited["sections"], json!([{"id":id,"label":"Build"}]));
+	assert_eq!(edited["fields"][0]["section"]["id"], id);
+	assert_eq!(edited["fields"][0]["value"], SECRET);
+}
+
+#[test]
 fn only_valid_lists_without_a_match_allow_creation() {
 	for list in [json!([]), json!([{"id":"other","title":"Unrelated"}])] {
 		let (result, calls) = run(convention(), list, Value::Null);
@@ -169,6 +183,8 @@ fn only_valid_lists_without_a_match_allow_creation() {
 		json!([{}]),
 		json!([{"id":"", "title":"other"}]),
 		json!([{"id":"--flag", "title":TITLE}]),
+		json!([{"id":"one","title":" "}]),
+		json!([{"id":"one","title":TITLE},{"id":"one","title":"other"}]),
 		json!([{"id":"one","title":TITLE},{"id":"two","title":TITLE}]),
 	] {
 		let (result, calls) = run(convention(), list, item());
@@ -190,12 +206,16 @@ fn unsafe_or_ambiguous_targets_never_reach_edit() {
 	let addr = native(Some("Build"), "Auth.Key");
 	for (key, bad) in [
 		("id", json!("--flag")),
+		("title", json!("different")),
 		("category", Value::Null),
 		("category", json!("login")),
 		("passkeys", json!([{}])),
 		("metadata", json!({"type":"PASSKEY"})),
 		("fields", json!("malformed-CANARY")),
 		("fields", json!([{}])),
+		("fields", json!([{"id":" ","type":"STRING"}])),
+		("fields", json!([{"id":"f","type":""}])),
+		("fields", json!([["f", "STRING", null, null, null, null]])),
 		(
 			"fields",
 			json!([{"id":"f","type":"STRING","section":["s1","Build"]}]),
@@ -206,6 +226,8 @@ fn unsafe_or_ambiguous_targets_never_reach_edit() {
 		),
 		("fields", json!([item()["fields"][1], item()["fields"][1]])),
 		("sections", json!([])),
+		("sections", json!([{"id":"s1"},{"id":""}])),
+		("sections", json!([{"id":"s1"},{"id":"s1"}])),
 		(
 			"sections",
 			json!([{"id":"s1","label":"Build"},{"id":"s2","label":"BUILD"}]),
@@ -230,11 +252,24 @@ fn unsafe_or_ambiguous_targets_never_reach_edit() {
 		assert!(result.is_err());
 		assert_eq!(calls.args.len(), 1);
 	}
+	let by_id = NativeAddress {
+		item: "item-id".into(),
+		..addr.clone()
+	};
+	for title in [Value::Null, json!(" ")] {
+		let mut doc = item();
+		doc["title"] = title;
+		let (result, calls) = run(Address::Native(&by_id), Value::Null, doc);
+		assert!(result.unwrap_err().to_string().contains("malformed item"));
+		assert_eq!(calls.args.len(), 1);
+	}
 	let unsectioned = native(None, "token");
 	let (result, calls) = run(Address::Native(&unsectioned), Value::Null, item());
 	assert!(result.is_err());
 	assert_eq!(calls.args.len(), 1);
 	for bad in [
+		native(None, " "),
+		native(Some(" "), "token"),
 		NativeAddress {
 			item: "--flag".into(),
 			..addr.clone()
@@ -247,6 +282,47 @@ fn unsafe_or_ambiguous_targets_never_reach_edit() {
 		let (result, calls) = run(Address::Native(&bad), Value::Null, item());
 		assert!(result.is_err());
 		assert_eq!(calls.args, Vec::<String>::new());
+	}
+}
+
+#[test]
+fn invalid_convention_targets_fail_before_lookup() {
+	for (account, vault, prefix) in [
+		(Some("--flag"), "Team", None),
+		(None, "--flag", None),
+		(None, "Team", Some(" ")),
+	] {
+		let mut provider = provider();
+		provider.config.account = account.map(str::to_owned);
+		provider.config.default_vault = Some(vault.into());
+		provider.config.folder_prefix = prefix.map(str::to_owned);
+		provider.command_override = Some(Arc::new(|_, _| panic!("unexpected lookup")));
+		assert!(
+			provider
+				.set(convention(), &SecretBytes::from_utf8(SECRET))
+				.is_err()
+		);
+	}
+}
+
+#[test]
+fn missing_or_ambiguous_native_items_never_trigger_a_write() {
+	let addr = native(None, "value");
+	for reason in ["CANARY isn't an item", "multiple items match CANARY"] {
+		let mut provider = provider();
+		let failure = Mutex::new(Some(write_error(reason)));
+		provider.command_override = Some(Arc::new(move |cmd, stdin| {
+			assert!(cmd.get_args().eq([
+				"item", "get", TITLE, "--vault", "Team", "--format", "json", "--reveal"
+			]));
+			assert!(stdin.is_none());
+			Err(failure.lock().unwrap().take().expect("unexpected retry"))
+		}));
+		let error = provider
+			.set(Address::Native(&addr), &SecretBytes::from_utf8(SECRET))
+			.unwrap_err();
+		assert!(error.to_string().contains("item get failed"));
+		assert!(!error.to_string().contains("CANARY"));
 	}
 }
 
@@ -288,6 +364,11 @@ fn cli_and_parse_errors_keep_echoed_input_out_of_errors_and_tracing() {
 	let logs = Capture::default();
 	tracing::subscriber::with_default(logs.clone(), || {
 		tracing::debug!("capture enabled");
+		let error = provider
+			.execute_write_command(&["item", "create", "--vault", "Team", "-"], Some(SECRET))
+			.unwrap_err();
+		assert!(error.to_string().contains("item create failed"));
+		assert!(!format!("{error:?} {error}").contains("CANARY"));
 		for (fail, expected) in [
 			("list", "list failed"),
 			("get", "get failed"),
