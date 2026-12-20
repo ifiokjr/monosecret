@@ -11,7 +11,8 @@ use bip39::Mnemonic;
 use data_encoding::BASE64;
 use data_encoding::BASE64URL_NOPAD;
 use data_encoding::HEXLOWER;
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::Generate;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use pgp::composed::ArmorOptions;
 use pgp::composed::EncryptionCaps;
 use pgp::composed::KeyType;
@@ -23,9 +24,7 @@ use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::types::CompressionAlgorithm;
 use pgp::types::KeyVersion;
 use rand::RngExt;
-use rand_08::RngCore as _;
-use rand_08::rngs::OsRng as OsRng08;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use rsa::pkcs1::EncodeRsaPrivateKey;
 use rsa::traits::PrivateKeyParts;
 use rsa::traits::PublicKeyParts;
@@ -80,7 +79,9 @@ pub fn generate(secret_type: &str, config: &GenerateConfig) -> crate::Result<Sec
 }
 
 fn fill_os_random(bytes: &mut [u8], purpose: &str) -> crate::Result<()> {
-	OsRng08.try_fill_bytes(bytes).map_err(|error| {
+	use rand::TryRng as _;
+
+	rand::rngs::SysRng.try_fill_bytes(bytes).map_err(|error| {
 		MonosecretError::GenerationFailed(format!(
 			"operating-system randomness failed while generating {purpose}: {error}"
 		))
@@ -279,7 +280,7 @@ fn generate_rsa(config: &GenerateConfig) -> crate::Result<SecretBytes> {
 		GenerateConfig::Options(opts) => opts.bits.unwrap_or(2048),
 	};
 
-	let private_key = RsaPrivateKey::new(&mut rsa::rand_core::OsRng, bits).map_err(|e| {
+	let private_key = PrivateKey::new(&mut rand::rngs::SysRng, bits).map_err(|e| {
 		MonosecretError::GenerationFailed(format!("failed to generate RSA key: {e}"))
 	})?;
 
@@ -397,7 +398,7 @@ fn generate_jwk(config: &GenerateConfig) -> crate::Result<SecretBytes> {
 					"generate.bits is only valid when generate.algorithm = \"rsa\"".to_string(),
 				));
 			}
-			let signing = ed25519_dalek::SigningKey::generate(&mut OsRng08);
+			let signing = ed25519_dalek::SigningKey::generate(&mut rand::rng());
 			let private = Zeroizing::new(jwk_base64(&signing.to_bytes()));
 			serde_json::to_string(&OkpPrivateJwk {
 				kty: "OKP",
@@ -417,8 +418,8 @@ fn generate_jwk(config: &GenerateConfig) -> crate::Result<SecretBytes> {
 					"generate.bits is only valid when generate.algorithm = \"rsa\"".to_string(),
 				));
 			}
-			let secret = p256::SecretKey::random(&mut OsRng08);
-			let point = secret.public_key().to_encoded_point(false);
+			let secret = p256::SecretKey::generate_from_rng(&mut rand::rng());
+			let point = secret.public_key().to_sec1_point(false);
 			let (x, y) = point.x().zip(point.y()).ok_or_else(|| {
 				MonosecretError::GenerationFailed(
 					"generated P-256 JSON Web Key has no affine coordinates".to_string(),
@@ -446,12 +447,11 @@ fn generate_jwk(config: &GenerateConfig) -> crate::Result<SecretBytes> {
 					"JWK RSA generate.bits must be between 2048 and 8192".to_string(),
 				));
 			}
-			let mut key =
-				RsaPrivateKey::new(&mut rsa::rand_core::OsRng, bits).map_err(|error| {
-					MonosecretError::GenerationFailed(format!(
-						"failed to generate RSA JSON Web Key: {error}"
-					))
-				})?;
+			let mut key = PrivateKey::new(&mut rand::rngs::SysRng, bits).map_err(|error| {
+				MonosecretError::GenerationFailed(format!(
+					"failed to generate RSA JSON Web Key: {error}"
+				))
+			})?;
 			key.precompute().map_err(|error| {
 				MonosecretError::GenerationFailed(format!(
 					"failed to compute RSA JSON Web Key parameters: {error}"
@@ -480,25 +480,20 @@ fn generate_jwk(config: &GenerateConfig) -> crate::Result<SecretBytes> {
 						"generated RSA JSON Web Key has no CRT coefficient".to_string(),
 					)
 				})?
-				.to_biguint()
-				.ok_or_else(|| {
-					MonosecretError::GenerationFailed(
-						"failed to encode RSA JSON Web Key q inverse".to_string(),
-					)
-				})?;
-			let d = Zeroizing::new(jwk_integer(&key.d().to_bytes_be()));
-			let p = Zeroizing::new(jwk_integer(&p.to_bytes_be()));
-			let q = Zeroizing::new(jwk_integer(&q.to_bytes_be()));
-			let dp = Zeroizing::new(jwk_integer(&dp.to_bytes_be()));
-			let dq = Zeroizing::new(jwk_integer(&dq.to_bytes_be()));
-			let qi = Zeroizing::new(jwk_integer(&qi.to_bytes_be()));
+				.retrieve();
+			let d = Zeroizing::new(jwk_integer(&key.d().to_be_bytes()));
+			let p = Zeroizing::new(jwk_integer(&p.to_be_bytes()));
+			let q = Zeroizing::new(jwk_integer(&q.to_be_bytes()));
+			let dp = Zeroizing::new(jwk_integer(&dp.to_be_bytes()));
+			let dq = Zeroizing::new(jwk_integer(&dq.to_be_bytes()));
+			let qi = Zeroizing::new(jwk_integer(&qi.to_be_bytes()));
 			serde_json::to_string(&RsaPrivateJwk {
 				kty: "RSA",
 				alg: "RS256",
 				usage: "sig",
 				key_ops: ["sign"],
-				n: jwk_integer(&key.n().to_bytes_be()),
-				e: jwk_integer(&key.e().to_bytes_be()),
+				n: jwk_integer(&key.n().to_be_bytes()),
+				e: jwk_integer(&key.e().to_be_bytes()),
 				d: d.as_str(),
 				p: p.as_str(),
 				q: q.as_str(),
@@ -696,7 +691,7 @@ fn generate_openpgp(config: &GenerateConfig) -> crate::Result<SecretBytes> {
 				"failed to configure OpenPGP private key: {error}"
 			))
 		})?
-		.generate(OsRng08)
+		.generate(&mut rand::rng())
 		.map_err(|error| {
 			MonosecretError::GenerationFailed(format!(
 				"failed to generate OpenPGP private key: {error}"
@@ -739,7 +734,7 @@ fn generate_ssh(config: &GenerateConfig) -> crate::Result<SecretBytes> {
 		));
 	}
 
-	let mut rng = OsRng08;
+	let mut rng = rand::rng();
 	let mut key = match algorithm {
 		"ed25519" => {
 			if opts.is_some_and(|options| options.bits.is_some()) {
@@ -1254,7 +1249,7 @@ mod tests {
 		assert_eq!(jwk.get("alg").expect("fixture: alg"), "ES256");
 
 		let secret = p256::SecretKey::from_slice(&decode_jwk_field(&jwk, "d")).unwrap();
-		let public = secret.public_key().to_encoded_point(false);
+		let public = secret.public_key().to_sec1_point(false);
 		assert_eq!(public.x().unwrap().as_slice(), decode_jwk_field(&jwk, "x"));
 		assert_eq!(public.y().unwrap().as_slice(), decode_jwk_field(&jwk, "y"));
 	}
@@ -1271,13 +1266,13 @@ mod tests {
 		for field in ["n", "e", "d", "p", "q", "dp", "dq", "qi"] {
 			assert!(!decode_jwk_field(&jwk, field).is_empty(), "{field}");
 		}
-		let mut key = RsaPrivateKey::from_components(
-			rsa::BigUint::from_bytes_be(&decode_jwk_field(&jwk, "n")),
-			rsa::BigUint::from_bytes_be(&decode_jwk_field(&jwk, "e")),
-			rsa::BigUint::from_bytes_be(&decode_jwk_field(&jwk, "d")),
+		let mut key = PrivateKey::from_components(
+			rsa::BoxedUint::from_be_slice_vartime(&decode_jwk_field(&jwk, "n")),
+			rsa::BoxedUint::from_be_slice_vartime(&decode_jwk_field(&jwk, "e")),
+			rsa::BoxedUint::from_be_slice_vartime(&decode_jwk_field(&jwk, "d")),
 			vec![
-				rsa::BigUint::from_bytes_be(&decode_jwk_field(&jwk, "p")),
-				rsa::BigUint::from_bytes_be(&decode_jwk_field(&jwk, "q")),
+				rsa::BoxedUint::from_be_slice_vartime(&decode_jwk_field(&jwk, "p")),
+				rsa::BoxedUint::from_be_slice_vartime(&decode_jwk_field(&jwk, "q")),
 			],
 		)
 		.unwrap();
@@ -1285,15 +1280,15 @@ mod tests {
 		key.precompute().unwrap();
 		assert_eq!(
 			*jwk.get("dp").expect("fixture: dp"),
-			jwk_integer(&key.dp().unwrap().to_bytes_be())
+			jwk_integer(&key.dp().unwrap().to_be_bytes())
 		);
 		assert_eq!(
 			*jwk.get("dq").expect("fixture: dq"),
-			jwk_integer(&key.dq().unwrap().to_bytes_be())
+			jwk_integer(&key.dq().unwrap().to_be_bytes())
 		);
 		assert_eq!(
 			*jwk.get("qi").expect("fixture: qi"),
-			jwk_integer(&key.qinv().unwrap().to_biguint().unwrap().to_bytes_be())
+			jwk_integer(&key.qinv().unwrap().retrieve().to_be_bytes())
 		);
 	}
 
@@ -1482,7 +1477,7 @@ mod tests {
 	fn test_generate_ssh_default_ed25519_profile() {
 		let key = parse_ssh(&GenerateConfig::Bool(true));
 		assert_eq!(key.algorithm(), SshAlgorithm::Ed25519);
-		assert_eq!(key.comment(), "");
+		assert!(key.comment().is_empty());
 		assert!(!key.is_encrypted());
 	}
 
@@ -1496,16 +1491,11 @@ mod tests {
 		});
 		let key = parse_ssh(&config);
 		assert!(matches!(key.algorithm(), SshAlgorithm::Rsa { .. }));
-		assert_eq!(key.comment(), "deploy@example.com");
+		assert_eq!(key.comment().as_str().unwrap(), "deploy@example.com");
 		let SshKeypairData::Rsa(keypair) = key.key_data() else {
 			panic!("expected RSA keypair");
 		};
-		let bits = keypair
-			.public
-			.n
-			.as_positive_bytes()
-			.map_or(0, |modulus| modulus.len() * 8);
-		assert_eq!(bits, 2048);
+		assert_eq!(keypair.key_size(), 2048);
 	}
 
 	#[test]

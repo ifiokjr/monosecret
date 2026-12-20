@@ -95,7 +95,6 @@ pem = { workspace = true, optional = true }
 percent-encoding = { workspace = true, optional = true }
 pgp = { workspace = true, optional = true }
 rand = { workspace = true, optional = true }
-rand_08 = { workspace = true, optional = true }
 rcgen = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 rsa = { workspace = true, optional = true }
@@ -178,7 +177,6 @@ runtime = [
   "dep:percent-encoding",
   "dep:pgp",
   "dep:rand",
-  "dep:rand_08",
   "dep:rcgen",
   "dep:rsa",
   "dep:same-file",
@@ -314,7 +312,7 @@ kubernetes = [
 criterion.workspace = true
 insta.workspace = true
 insta-cmd.workspace = true
-jsonschema = { version = "0.55.1", default-features = false }
+jsonschema = { version = "0.66.1", default-features = false }
 # The IPC integration tests drive a blocking resolver session, which the crate
 # only compiles under its `blocking` feature.
 monosecret_rpc = { workspace = true, features = ["blocking"] }

@@ -204,9 +204,9 @@ pub(crate) fn generate(config: &GenerateConfig) -> crate::Result<SecretSlice<u8>
 		});
 	}
 	let mut serial = [0u8; 16];
-	use rand_08::RngCore;
-	rand_08::rngs::OsRng
-		.try_fill_bytes(&mut serial)
+	use rand::TryRng as _;
+	let mut rng = rand::rngs::SysRng;
+	rng.try_fill_bytes(&mut serial)
 		.map_err(|error| generation_failed("failed to generate X.509 serial", error))?;
 	serial[0] |= 0x80;
 	params.serial_number = Some(rcgen::SerialNumber::from_slice(&serial));
