@@ -366,6 +366,8 @@ pub use spec::Profile;
 #[cfg(feature = "runtime")]
 pub use spec::Secret;
 #[cfg(feature = "runtime")]
+pub use spec::SecretDeclaration;
+#[cfg(feature = "runtime")]
 pub use spec::Spec;
 #[cfg(feature = "runtime")]
 pub use spec::SpecBuilder;
