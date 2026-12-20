@@ -1,0 +1,815 @@
+{
+  "schema_version": "0.12",
+  "kind": "monochange.releaseRecord",
+  "created_at": "2026-12-20T21:43:10Z",
+  "command": "release",
+  "version": "0.5.6",
+  "versions": {
+    "monosecret": "0.5.6"
+  },
+  "release_targets": [
+    {
+      "id": "monosecret",
+      "kind": "group",
+      "version": "0.5.6",
+      "version_format": "primary",
+      "tag": true,
+      "release": true,
+      "tag_name": "v0.5.6",
+      "rendered_title": "v0.5.6 (2026-12-20)",
+      "rendered_changelog_title": "[0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)",
+      "members": [
+        "rust:monosecret",
+        "rust:monosecret_derive",
+        "rust:monosecret_ffi",
+        "rust:monosecret_rpc",
+        "@monosecret/cli",
+        "@monosecret/client",
+        "@monosecret/client-darwin-arm64",
+        "@monosecret/client-linux-arm64-gnu",
+        "@monosecret/client-linux-x64-gnu",
+        "@monosecret/client-win32-x64-msvc",
+        "@monosecret/skill",
+        "@monosecret/cli-darwin-arm64",
+        "@monosecret/cli-darwin-x64",
+        "@monosecret/cli-linux-arm64-gnu",
+        "@monosecret/cli-linux-arm64-musl",
+        "@monosecret/cli-linux-x64-gnu",
+        "@monosecret/cli-linux-x64-musl",
+        "@monosecret/cli-win32-arm64-msvc",
+        "@monosecret/cli-win32-x64-msvc",
+        "dart",
+        "dart:monosecret_builder"
+      ]
+    }
+  ],
+  "released_packages": [
+    "@monosecret/cli",
+    "@monosecret/cli-darwin-arm64",
+    "@monosecret/cli-darwin-x64",
+    "@monosecret/cli-linux-arm64-gnu",
+    "@monosecret/cli-linux-arm64-musl",
+    "@monosecret/cli-linux-x64-gnu",
+    "@monosecret/cli-linux-x64-musl",
+    "@monosecret/cli-win32-arm64-msvc",
+    "@monosecret/cli-win32-x64-msvc",
+    "@monosecret/client",
+    "@monosecret/client-darwin-arm64",
+    "@monosecret/client-linux-arm64-gnu",
+    "@monosecret/client-linux-x64-gnu",
+    "@monosecret/client-win32-x64-msvc",
+    "@monosecret/skill",
+    "monosecret",
+    "monosecret_builder",
+    "monosecret_derive",
+    "monosecret_ffi",
+    "monosecret_rpc"
+  ],
+  "changed_files": [
+    "CHANGELOG.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "Package.swift",
+    "crates/monosecret/CHANGELOG.md",
+    "crates/monosecret/Cargo.toml",
+    "crates/monosecret_derive/CHANGELOG.md",
+    "crates/monosecret_derive/Cargo.toml",
+    "crates/monosecret_ffi/Cargo.toml",
+    "crates/monosecret_rpc/Cargo.toml",
+    "dart/monosecret/CHANGELOG.md",
+    "dart/monosecret/lib/src/version.dart",
+    "dart/monosecret/pubspec.yaml",
+    "dart/monosecret_builder/CHANGELOG.md",
+    "dart/monosecret_builder/pubspec.yaml",
+    "dotnet/monosecret_dotnet/src/Monosecret/Monosecret.csproj",
+    "haskell/monosecret_hs/monosecret.cabal",
+    "npm/monosecret__cli/package.json",
+    "npm/monosecret__cli-darwin-arm64/package.json",
+    "npm/monosecret__cli-darwin-x64/package.json",
+    "npm/monosecret__cli-linux-arm64-gnu/package.json",
+    "npm/monosecret__cli-linux-arm64-musl/package.json",
+    "npm/monosecret__cli-linux-x64-gnu/package.json",
+    "npm/monosecret__cli-linux-x64-musl/package.json",
+    "npm/monosecret__cli-win32-arm64-msvc/package.json",
+    "npm/monosecret__cli-win32-x64-msvc/package.json",
+    "npm/monosecret__client/package.json",
+    "npm/monosecret__client-darwin-arm64/package.json",
+    "npm/monosecret__client-linux-arm64-gnu/package.json",
+    "npm/monosecret__client-linux-x64-gnu/package.json",
+    "npm/monosecret__client-win32-x64-msvc/package.json",
+    "npm/monosecret__skill/package.json",
+    "pnpm-lock.yaml",
+    "pubspec.yaml",
+    "python/monosecret_py/pyproject.toml",
+    "ruby/monosecret_rb/monosecret_rb.gemspec"
+  ],
+  "package_publications": [
+    {
+      "package": "@monosecret/cli",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-darwin-arm64",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-darwin-x64",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-linux-arm64-gnu",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-linux-arm64-musl",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-linux-x64-gnu",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-linux-x64-musl",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-win32-arm64-msvc",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/cli-win32-x64-msvc",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "@monosecret/skill",
+      "ecosystem": "npm",
+      "registry": "npm",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "dart",
+      "ecosystem": "dart",
+      "registry": "pub_dev",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "dart:monosecret_builder",
+      "ecosystem": "dart",
+      "registry": "pub_dev",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": null,
+        "workflow": null,
+        "environment": null
+      }
+    },
+    {
+      "package": "rust:monosecret",
+      "ecosystem": "cargo",
+      "registry": "crates_io",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": "ifiokjr/monosecret",
+        "workflow": "publish.yml",
+        "environment": null
+      }
+    },
+    {
+      "package": "rust:monosecret_derive",
+      "ecosystem": "cargo",
+      "registry": "crates_io",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": "ifiokjr/monosecret",
+        "workflow": "publish.yml",
+        "environment": null
+      }
+    },
+    {
+      "package": "rust:monosecret_rpc",
+      "ecosystem": "cargo",
+      "registry": "crates_io",
+      "version": "0.5.6",
+      "mode": "builtin",
+      "trusted_publishing": {
+        "enabled": true,
+        "mode": "required",
+        "repository": "ifiokjr/monosecret",
+        "workflow": "publish.yml",
+        "environment": null
+      }
+    }
+  ],
+  "updated_changelogs": [
+    "CHANGELOG.md",
+    "crates/monosecret/CHANGELOG.md",
+    "crates/monosecret_derive/CHANGELOG.md",
+    "dart/monosecret/CHANGELOG.md",
+    "dart/monosecret_builder/CHANGELOG.md"
+  ],
+  "deleted_changesets": [
+    ".changeset/onepassword-stdin-writes.md",
+    ".changeset/sync-upstream-secretspec.md",
+    ".changeset/update-dependencies.md"
+  ],
+  "changesets": [
+    {
+      "path": ".changeset/onepassword-stdin-writes.md",
+      "summary": "Keep 1Password secret values out of command arguments",
+      "details": "Monosecret now updates both referenced items and convention-based notes by\npassing the full edited item to `op` over stdin. Write errors omit CLI output\nthat could expose secrets. Edit Login and passkey items in 1Password to avoid\nlosing passkeys.",
+      "targets": [
+        {
+          "id": "rust:monosecret",
+          "kind": "package",
+          "bump": "patch",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "fix"
+        }
+      ],
+      "context": {
+        "provider": "github",
+        "host": "github.com",
+        "capabilities": {
+          "commit_web_urls": true,
+          "actor_profiles": true,
+          "review_request_lookup": true,
+          "related_issues": true,
+          "issue_comments": true
+        },
+        "introduced": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "054c0685ba0b76ceb473a8345402936e43bab8a4",
+            "short_sha": "054c068",
+            "url": "https://github.com/ifiokjr/monosecret/commit/054c0685ba0b76ceb473a8345402936e43bab8a4",
+            "authored_at": "2026-12-20T15:41:10Z",
+            "committed_at": "2026-12-20T15:41:10Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#135",
+            "title": "fix(onepassword): pipe item updates to op over stdin",
+            "url": "https://github.com/ifiokjr/monosecret/pull/135",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "last_updated": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "054c0685ba0b76ceb473a8345402936e43bab8a4",
+            "short_sha": "054c068",
+            "url": "https://github.com/ifiokjr/monosecret/commit/054c0685ba0b76ceb473a8345402936e43bab8a4",
+            "authored_at": "2026-12-20T15:41:10Z",
+            "committed_at": "2026-12-20T15:41:10Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#135",
+            "title": "fix(onepassword): pipe item updates to op over stdin",
+            "url": "https://github.com/ifiokjr/monosecret/pull/135",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "related_issues": []
+      }
+    },
+    {
+      "path": ".changeset/sync-upstream-secretspec.md",
+      "summary": "Sync upstream SecretSpec fixes and SDK features",
+      "details": "- Sanitize dotenv diagnostics, conceal 1Password values, and harden secret-file access on Windows.\n- Preserve provider deletion diagnostics and keep signal handling alive through shutdown.\n- Add read-only inline resolution, declaration introspection, and nested Vault field extraction.",
+      "targets": [
+        {
+          "id": "rust:monosecret",
+          "kind": "package",
+          "bump": "minor",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "feat"
+        },
+        {
+          "id": "@monosecret/skill",
+          "kind": "package",
+          "bump": "patch",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "fix"
+        },
+        {
+          "id": "@monosecret/client",
+          "kind": "package",
+          "bump": "patch",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "fix"
+        }
+      ],
+      "context": {
+        "provider": "github",
+        "host": "github.com",
+        "capabilities": {
+          "commit_web_urls": true,
+          "actor_profiles": true,
+          "review_request_lookup": true,
+          "related_issues": true,
+          "issue_comments": true
+        },
+        "introduced": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "2f36245c582209edf743ab0fa15555429a5ceb77",
+            "short_sha": "2f36245",
+            "url": "https://github.com/ifiokjr/monosecret/commit/2f36245c582209edf743ab0fa15555429a5ceb77",
+            "authored_at": "2026-12-20T19:29:01Z",
+            "committed_at": "2026-12-20T19:29:01Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#137",
+            "title": "feat: sync upstream SecretSpec (4e12489a9a..830904b7)",
+            "url": "https://github.com/ifiokjr/monosecret/pull/137",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "last_updated": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "2f36245c582209edf743ab0fa15555429a5ceb77",
+            "short_sha": "2f36245",
+            "url": "https://github.com/ifiokjr/monosecret/commit/2f36245c582209edf743ab0fa15555429a5ceb77",
+            "authored_at": "2026-12-20T19:29:01Z",
+            "committed_at": "2026-12-20T19:29:01Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#137",
+            "title": "feat: sync upstream SecretSpec (4e12489a9a..830904b7)",
+            "url": "https://github.com/ifiokjr/monosecret/pull/137",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "related_issues": []
+      }
+    },
+    {
+      "path": ".changeset/update-dependencies.md",
+      "summary": "Update dependencies",
+      "details": "Refresh the Rust workspace, pnpm workspace, and docs dependencies to their latest releases.\n\nUpgrade the workspace crates to their latest semver-incompatible releases and clear\nevery ignored RustSec advisory: `rsa` 0.10, `crypto-bigint` 0.7, and\n`curve25519-dalek` 5.1 supersede the vulnerable versions, so `deny.toml` now has\nno advisory ignores.",
+      "targets": [
+        {
+          "id": "rust:monosecret",
+          "kind": "package",
+          "bump": "patch",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "fix"
+        },
+        {
+          "id": "rust:monosecret_rpc",
+          "kind": "package",
+          "bump": "patch",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "fix"
+        },
+        {
+          "id": "@monosecret/client",
+          "kind": "package",
+          "bump": "patch",
+          "origin": "direct-change",
+          "evidence_refs": [],
+          "change_type": "fix"
+        }
+      ],
+      "context": {
+        "provider": "github",
+        "host": "github.com",
+        "capabilities": {
+          "commit_web_urls": true,
+          "actor_profiles": true,
+          "review_request_lookup": true,
+          "related_issues": true,
+          "issue_comments": true
+        },
+        "introduced": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "d8c42143d4f274b9c32566065ac43365b6554cd4",
+            "short_sha": "d8c4214",
+            "url": "https://github.com/ifiokjr/monosecret/commit/d8c42143d4f274b9c32566065ac43365b6554cd4",
+            "authored_at": "2026-12-20T21:38:43Z",
+            "committed_at": "2026-12-20T21:38:43Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#138",
+            "title": "chore(deps): update all dependencies and clear security advisories",
+            "url": "https://github.com/ifiokjr/monosecret/pull/138",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "last_updated": {
+          "actor": {
+            "provider": "github",
+            "host": "github.com",
+            "id": null,
+            "login": "ifiokjr",
+            "display_name": "ifiokjr",
+            "url": "https://github.com/ifiokjr",
+            "source": "review_request_author"
+          },
+          "commit": {
+            "provider": "github",
+            "host": "github.com",
+            "sha": "d8c42143d4f274b9c32566065ac43365b6554cd4",
+            "short_sha": "d8c4214",
+            "url": "https://github.com/ifiokjr/monosecret/commit/d8c42143d4f274b9c32566065ac43365b6554cd4",
+            "authored_at": "2026-12-20T21:38:43Z",
+            "committed_at": "2026-12-20T21:38:43Z",
+            "author_name": "Ifiok Jr.",
+            "author_email": "1160934+ifiokjr@users.noreply.github.com"
+          },
+          "review_request": {
+            "provider": "github",
+            "host": "github.com",
+            "kind": "pull_request",
+            "id": "#138",
+            "title": "chore(deps): update all dependencies and clear security advisories",
+            "url": "https://github.com/ifiokjr/monosecret/pull/138",
+            "author": {
+              "provider": "github",
+              "host": "github.com",
+              "id": null,
+              "login": "ifiokjr",
+              "display_name": "ifiokjr",
+              "url": "https://github.com/ifiokjr",
+              "source": "review_request_author"
+            }
+          }
+        },
+        "related_issues": []
+      }
+    }
+  ],
+  "changelogs": [
+    {
+      "owner_id": "monosecret",
+      "owner_kind": "group",
+      "output": "default",
+      "stream": "default",
+      "path": "CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)",
+        "summary": [
+          "Grouped release for `monosecret`."
+        ],
+        "sections": [
+          {
+            "title": "Features",
+            "collapsed": false,
+            "entries": [
+              "#### Sync upstream SecretSpec fixes and SDK features\n\n_Packages:_ 🟠 _rust:monosecret_, 🟢 _@monosecret/client_, 🟢 _@monosecret/skill_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #137](https://github.com/ifiokjr/monosecret/pull/137)\n\n- Sanitize dotenv diagnostics, conceal 1Password values, and harden secret-file access on Windows.\n- Preserve provider deletion diagnostics and keep signal handling alive through shutdown.\n- Add read-only inline resolution, declaration introspection, and nested Vault field extraction."
+            ]
+          },
+          {
+            "title": "Fixes",
+            "collapsed": false,
+            "entries": [
+              "#### Keep 1Password secret values out of command arguments\n\n_Packages:_ 🟢 _rust:monosecret_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #135](https://github.com/ifiokjr/monosecret/pull/135)\n\nMonosecret now updates both referenced items and convention-based notes by\npassing the full edited item to `op` over stdin. Write errors omit CLI output\nthat could expose secrets. Edit Login and passkey items in 1Password to avoid\nlosing passkeys.",
+              "#### Update dependencies\n\n_Packages:_ 🟢 _rust:monosecret_, 🟢 _rust:monosecret_rpc_, 🟢 _@monosecret/client_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #138](https://github.com/ifiokjr/monosecret/pull/138)\n\nRefresh the Rust workspace, pnpm workspace, and docs dependencies to their latest releases.\n\nUpgrade the workspace crates to their latest semver-incompatible releases and clear\nevery ignored RustSec advisory: `rsa` 0.10, `crypto-bigint` 0.7, and\n`curve25519-dalek` 5.1 supersede the vulnerable versions, so `deny.toml` now has\nno advisory ignores."
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)\n\nGrouped release for `monosecret`.\n\n### Features\n\n#### Sync upstream SecretSpec fixes and SDK features\n\n_Packages:_ 🟠 _rust:monosecret_, 🟢 _@monosecret/client_, 🟢 _@monosecret/skill_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #137](https://github.com/ifiokjr/monosecret/pull/137)\n\n- Sanitize dotenv diagnostics, conceal 1Password values, and harden secret-file access on Windows.\n- Preserve provider deletion diagnostics and keep signal handling alive through shutdown.\n- Add read-only inline resolution, declaration introspection, and nested Vault field extraction.\n\n### Fixes\n\n#### Keep 1Password secret values out of command arguments\n\n_Packages:_ 🟢 _rust:monosecret_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #135](https://github.com/ifiokjr/monosecret/pull/135)\n\nMonosecret now updates both referenced items and convention-based notes by\npassing the full edited item to `op` over stdin. Write errors omit CLI output\nthat could expose secrets. Edit Login and passkey items in 1Password to avoid\nlosing passkeys.\n\n#### Update dependencies\n\n_Packages:_ 🟢 _rust:monosecret_, 🟢 _rust:monosecret_rpc_, 🟢 _@monosecret/client_\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #138](https://github.com/ifiokjr/monosecret/pull/138)\n\nRefresh the Rust workspace, pnpm workspace, and docs dependencies to their latest releases.\n\nUpgrade the workspace crates to their latest semver-incompatible releases and clear\nevery ignored RustSec advisory: `rsa` 0.10, `crypto-bigint` 0.7, and\n`curve25519-dalek` 5.1 supersede the vulnerable versions, so `deny.toml` now has\nno advisory ignores."
+    },
+    {
+      "owner_id": "rust:monosecret",
+      "owner_kind": "package",
+      "output": "default",
+      "stream": "default",
+      "path": "crates/monosecret/CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)",
+        "summary": [],
+        "sections": [
+          {
+            "title": "Features",
+            "collapsed": false,
+            "entries": [
+              "#### Sync upstream SecretSpec fixes and SDK features\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #137](https://github.com/ifiokjr/monosecret/pull/137)\n\n- Sanitize dotenv diagnostics, conceal 1Password values, and harden secret-file access on Windows.\n- Preserve provider deletion diagnostics and keep signal handling alive through shutdown.\n- Add read-only inline resolution, declaration introspection, and nested Vault field extraction."
+            ]
+          },
+          {
+            "title": "Fixes",
+            "collapsed": false,
+            "entries": [
+              "#### Keep 1Password secret values out of command arguments\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #135](https://github.com/ifiokjr/monosecret/pull/135)\n\nMonosecret now updates both referenced items and convention-based notes by\npassing the full edited item to `op` over stdin. Write errors omit CLI output\nthat could expose secrets. Edit Login and passkey items in 1Password to avoid\nlosing passkeys.",
+              "#### Update dependencies\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #138](https://github.com/ifiokjr/monosecret/pull/138)\n\nRefresh the Rust workspace, pnpm workspace, and docs dependencies to their latest releases.\n\nUpgrade the workspace crates to their latest semver-incompatible releases and clear\nevery ignored RustSec advisory: `rsa` 0.10, `crypto-bigint` 0.7, and\n`curve25519-dalek` 5.1 supersede the vulnerable versions, so `deny.toml` now has\nno advisory ignores."
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)\n\n### Features\n\n#### Sync upstream SecretSpec fixes and SDK features\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #137](https://github.com/ifiokjr/monosecret/pull/137)\n\n- Sanitize dotenv diagnostics, conceal 1Password values, and harden secret-file access on Windows.\n- Preserve provider deletion diagnostics and keep signal handling alive through shutdown.\n- Add read-only inline resolution, declaration introspection, and nested Vault field extraction.\n\n### Fixes\n\n#### Keep 1Password secret values out of command arguments\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #135](https://github.com/ifiokjr/monosecret/pull/135)\n\nMonosecret now updates both referenced items and convention-based notes by\npassing the full edited item to `op` over stdin. Write errors omit CLI output\nthat could expose secrets. Edit Login and passkey items in 1Password to avoid\nlosing passkeys.\n\n#### Update dependencies\n\n_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #138](https://github.com/ifiokjr/monosecret/pull/138)\n\nRefresh the Rust workspace, pnpm workspace, and docs dependencies to their latest releases.\n\nUpgrade the workspace crates to their latest semver-incompatible releases and clear\nevery ignored RustSec advisory: `rsa` 0.10, `crypto-bigint` 0.7, and\n`curve25519-dalek` 5.1 supersede the vulnerable versions, so `deny.toml` now has\nno advisory ignores."
+    },
+    {
+      "owner_id": "rust:monosecret_derive",
+      "owner_kind": "package",
+      "output": "default",
+      "stream": "default",
+      "path": "crates/monosecret_derive/CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)",
+        "summary": [],
+        "sections": [
+          {
+            "title": "Changed",
+            "collapsed": false,
+            "entries": [
+              "- **No package-specific changes were recorded; `monosecret_derive` was updated to 0.5.6 as part of group `monosecret`.**"
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)\n\n### Changed\n\n- **No package-specific changes were recorded; `monosecret_derive` was updated to 0.5.6 as part of group `monosecret`.**"
+    },
+    {
+      "owner_id": "dart",
+      "owner_kind": "package",
+      "output": "default",
+      "stream": "default",
+      "path": "dart/monosecret/CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)",
+        "summary": [],
+        "sections": [
+          {
+            "title": "Changed",
+            "collapsed": false,
+            "entries": [
+              "- **No package-specific changes were recorded; `monosecret` was updated to 0.5.6 as part of group `monosecret`.**"
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)\n\n### Changed\n\n- **No package-specific changes were recorded; `monosecret` was updated to 0.5.6 as part of group `monosecret`.**"
+    },
+    {
+      "owner_id": "dart:monosecret_builder",
+      "owner_kind": "package",
+      "output": "default",
+      "stream": "default",
+      "path": "dart/monosecret_builder/CHANGELOG.md",
+      "format": "keep_a_changelog",
+      "notes": {
+        "title": "[0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)",
+        "summary": [],
+        "sections": [
+          {
+            "title": "Changed",
+            "collapsed": false,
+            "entries": [
+              "- **No package-specific changes were recorded; `monosecret_builder` was updated to 0.5.6 as part of group `monosecret`.**"
+            ]
+          }
+        ]
+      },
+      "rendered": "## [0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)\n\n### Changed\n\n- **No package-specific changes were recorded; `monosecret_builder` was updated to 0.5.6 as part of group `monosecret`.**"
+    }
+  ],
+  "provider": {
+    "kind": "github",
+    "owner": "ifiokjr",
+    "repo": "monosecret",
+    "host": null
+  }
+}

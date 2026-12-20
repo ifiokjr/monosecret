@@ -5,6 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.6](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.6) (2026-12-20)
+
+Grouped release for `monosecret`.
+
+### Features
+
+#### Sync upstream SecretSpec fixes and SDK features
+
+_Packages:_ 🟠 _rust:monosecret_, 🟢 _@monosecret/client_, 🟢 _@monosecret/skill_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #137](https://github.com/ifiokjr/monosecret/pull/137)
+
+- Sanitize dotenv diagnostics, conceal 1Password values, and harden secret-file access on Windows.
+- Preserve provider deletion diagnostics and keep signal handling alive through shutdown.
+- Add read-only inline resolution, declaration introspection, and nested Vault field extraction.
+
+### Fixes
+
+#### Keep 1Password secret values out of command arguments
+
+_Packages:_ 🟢 _rust:monosecret_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #135](https://github.com/ifiokjr/monosecret/pull/135)
+
+Monosecret now updates both referenced items and convention-based notes by
+passing the full edited item to `op` over stdin. Write errors omit CLI output
+that could expose secrets. Edit Login and passkey items in 1Password to avoid
+losing passkeys.
+
+#### Update dependencies
+
+_Packages:_ 🟢 _rust:monosecret_, 🟢 _rust:monosecret_rpc_, 🟢 _@monosecret/client_
+
+_Owner:_ [@ifiokjr](https://github.com/ifiokjr) · _Review:_ [PR #138](https://github.com/ifiokjr/monosecret/pull/138)
+
+Refresh the Rust workspace, pnpm workspace, and docs dependencies to their latest releases.
+
+Upgrade the workspace crates to their latest semver-incompatible releases and clear
+every ignored RustSec advisory: `rsa` 0.10, `crypto-bigint` 0.7, and
+`curve25519-dalek` 5.1 supersede the vulnerable versions, so `deny.toml` now has
+no advisory ignores.
+
 ## [0.5.5](https://github.com/ifiokjr/monosecret/releases/tag/v0.5.5) (2026-12-15)
 
 Grouped release for `monosecret`.

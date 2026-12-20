@@ -1,6 +1,6 @@
 {
   "name": "@monosecret/client-linux-arm64-gnu",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "private": true,
   "cpu": [
     "arm64"
