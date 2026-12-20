@@ -2404,7 +2404,7 @@ mod tests {
 
 	/// Wraps `data` in the KV `kv` read response shape and returns the
 	/// selected `field` as text, or `None` when it is absent.
-	fn select(kv: KvVersion, data: serde_json::Value, field: &str) -> Option<String> {
+	fn select(kv: KvVersion, data: &serde_json::Value, field: &str) -> Option<String> {
 		let body = match kv {
 			KvVersion::V2 => serde_json::json!({ "data": { "data": data } }),
 			KvVersion::V1 => serde_json::json!({ "data": data }),
@@ -2420,14 +2420,11 @@ mod tests {
 			serde_json::json!({ "db": { "password": "s3cret" }, "hosts": ["a"], "port": 5432 });
 		for kv in [KvVersion::V1, KvVersion::V2] {
 			assert_eq!(
-				select(kv, data.clone(), "db").as_deref(),
+				select(kv, &data, "db").as_deref(),
 				Some(r#"{"password":"s3cret"}"#)
 			);
-			assert_eq!(
-				select(kv, data.clone(), "hosts").as_deref(),
-				Some(r#"["a"]"#)
-			);
-			assert_eq!(select(kv, data.clone(), "port").as_deref(), Some("5432"));
+			assert_eq!(select(kv, &data, "hosts").as_deref(), Some(r#"["a"]"#));
+			assert_eq!(select(kv, &data, "port").as_deref(), Some("5432"));
 		}
 	}
 
@@ -2435,12 +2432,9 @@ mod tests {
 	#[test]
 	fn string_null_and_missing_fields() {
 		let data = serde_json::json!({ "name": "db", "password": null });
-		assert_eq!(
-			select(KvVersion::V2, data.clone(), "name").as_deref(),
-			Some("db")
-		);
-		assert_eq!(select(KvVersion::V2, data.clone(), "password"), None);
-		assert_eq!(select(KvVersion::V2, data, "missing"), None);
+		assert_eq!(select(KvVersion::V2, &data, "name").as_deref(), Some("db"));
+		assert_eq!(select(KvVersion::V2, &data, "password"), None);
+		assert_eq!(select(KvVersion::V2, &data, "missing"), None);
 	}
 
 	#[tokio::test]

@@ -42,11 +42,7 @@ require_reason = false
 	let output = command.output().unwrap();
 	let stdout = String::from_utf8_lossy(&output.stdout);
 	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert_eq!(
-		output.status.code(),
-		Some(if fallback { 0 } else { 1 }),
-		"{stderr}"
-	);
+	assert_eq!(output.status.code(), Some(i32::from(!fallback)), "{stderr}");
 	assert!(!stdout.contains(SECRET_VALUE), "{stdout}");
 	assert!(!stderr.contains(SECRET_VALUE), "{stderr}");
 	assert!(!stdout.contains("fallback-value"), "{stdout}");
