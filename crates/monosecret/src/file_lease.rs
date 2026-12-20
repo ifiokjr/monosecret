@@ -69,13 +69,16 @@ impl FileLease {
 			}
 			None
 		});
-		Self(
-			::file_lease::FileLease::new(owner).with_helper_executable(
-				configured
-					.or(sibling)
-					.unwrap_or_else(|| PathBuf::from(&binary_name)),
-			),
-		)
+		let lease = ::file_lease::FileLease::new(owner).with_helper_executable(
+			configured
+				.or(sibling)
+				.unwrap_or_else(|| PathBuf::from(&binary_name)),
+		);
+		Self(if owner == std::process::id() {
+			lease
+		} else {
+			lease.with_owner_pool()
+		})
 	}
 
 	/// Select the matching Monosecret executable before cloning or installing.
