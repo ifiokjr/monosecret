@@ -32,17 +32,24 @@ use windows_sys::Win32::Security::GetLengthSid;
 use windows_sys::Win32::Security::GetTokenInformation;
 use windows_sys::Win32::Security::INHERIT_ONLY_ACE;
 use windows_sys::Win32::Security::InitializeAcl;
+use windows_sys::Win32::Security::InitializeSecurityDescriptor;
 use windows_sys::Win32::Security::IsValidSid;
 use windows_sys::Win32::Security::OWNER_SECURITY_INFORMATION;
 use windows_sys::Win32::Security::PROTECTED_DACL_SECURITY_INFORMATION;
 use windows_sys::Win32::Security::PSECURITY_DESCRIPTOR;
 use windows_sys::Win32::Security::PSID;
+use windows_sys::Win32::Security::SE_DACL_PROTECTED;
+use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+use windows_sys::Win32::Security::SECURITY_DESCRIPTOR;
 use windows_sys::Win32::Security::SECURITY_MAX_SID_SIZE;
+use windows_sys::Win32::Security::SetSecurityDescriptorControl;
+use windows_sys::Win32::Security::SetSecurityDescriptorDacl;
 use windows_sys::Win32::Security::TOKEN_QUERY;
 use windows_sys::Win32::Security::TOKEN_USER;
 use windows_sys::Win32::Security::TokenUser;
 use windows_sys::Win32::Security::WinBuiltinAdministratorsSid;
 use windows_sys::Win32::Security::WinLocalSystemSid;
+use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
 use windows_sys::Win32::Storage::FileSystem::DELETE;
 use windows_sys::Win32::Storage::FileSystem::FILE_ALL_ACCESS;
 use windows_sys::Win32::Storage::FileSystem::FILE_APPEND_DATA;
@@ -57,6 +64,7 @@ use windows_sys::Win32::System::SystemServices::ACCESS_ALLOWED_CALLBACK_ACE_TYPE
 use windows_sys::Win32::System::SystemServices::ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE;
 use windows_sys::Win32::System::SystemServices::ACCESS_ALLOWED_COMPOUND_ACE_TYPE;
 use windows_sys::Win32::System::SystemServices::ACCESS_ALLOWED_OBJECT_ACE_TYPE;
+use windows_sys::Win32::System::SystemServices::SECURITY_DESCRIPTOR_REVISION;
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 use windows_sys::Win32::System::Threading::OpenProcessToken;
 
@@ -204,23 +212,48 @@ pub(crate) fn path_acl_is_trusted(
 
 pub fn make_path_private(path: &Path) -> io::Result<()> {
 	let sids = TrustedSids::load()?;
-	let principals = [sids.current(), sids.system(), sids.administrators()];
-	set_path_dacl(path, &principals)
+	set_path_dacl_entries(path, &private_acl_entries(&sids))
 }
 
-fn set_path_dacl(path: &Path, principals: &[PSID]) -> io::Result<()> {
-	let entries = principals
-		.iter()
-		.copied()
-		.map(|sid| {
-			AclEntry {
-				flags: 0,
-				mask: FILE_ALL_ACCESS,
-				sid,
-			}
-		})
-		.collect::<Vec<_>>();
-	set_path_dacl_entries(path, &entries)
+pub(crate) fn create_private_directory(path: &Path) -> io::Result<()> {
+	let sids = TrustedSids::load()?;
+	let acl = build_acl(&private_acl_entries(&sids))?;
+	let mut descriptor = SECURITY_DESCRIPTOR::default();
+	let descriptor_ptr = std::ptr::from_mut(&mut descriptor).cast();
+	// SAFETY: the aligned descriptor and ACL outlive the creation call.
+	// Protect the DACL so Windows does not append entries inherited from the
+	// parent, including when a shared directory is configured as TEMP.
+	if unsafe {
+		InitializeSecurityDescriptor(descriptor_ptr, SECURITY_DESCRIPTOR_REVISION) == 0
+			|| SetSecurityDescriptorDacl(descriptor_ptr, 1, acl.as_ptr().cast(), 0) == 0
+			|| SetSecurityDescriptorControl(descriptor_ptr, SE_DACL_PROTECTED, SE_DACL_PROTECTED)
+				== 0
+	} {
+		return Err(io::Error::last_os_error());
+	}
+
+	let attributes = SECURITY_ATTRIBUTES {
+		nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+		lpSecurityDescriptor: descriptor_ptr,
+		bInheritHandle: 0,
+	};
+	let path = wide_path(path);
+	// SAFETY: the terminated path and security attributes are valid for the call.
+	if unsafe { CreateDirectoryW(path.as_ptr(), &attributes) } == 0 {
+		Err(io::Error::last_os_error())
+	} else {
+		Ok(())
+	}
+}
+
+fn private_acl_entries(sids: &TrustedSids) -> [AclEntry; 3] {
+	[sids.current(), sids.system(), sids.administrators()].map(|sid| {
+		AclEntry {
+			flags: 0,
+			mask: FILE_ALL_ACCESS,
+			sid,
+		}
+	})
 }
 
 struct AclEntry {
@@ -229,7 +262,7 @@ struct AclEntry {
 	sid: PSID,
 }
 
-fn set_path_dacl_entries(path: &Path, entries: &[AclEntry]) -> io::Result<()> {
+fn build_acl(entries: &[AclEntry]) -> io::Result<Vec<u32>> {
 	let acl_bytes = size_of::<ACL>()
 		+ entries
 			.iter()
@@ -244,7 +277,6 @@ fn set_path_dacl_entries(path: &Path, entries: &[AclEntry]) -> io::Result<()> {
 	if unsafe { InitializeAcl(acl, acl_bytes as u32, ACL_REVISION) } == 0 {
 		return Err(io::Error::last_os_error());
 	}
-
 	for entry in entries {
 		// SAFETY: the ACL was initialized with enough capacity for every ACE,
 		// and every SID comes from a validated Windows API.
@@ -254,9 +286,13 @@ fn set_path_dacl_entries(path: &Path, entries: &[AclEntry]) -> io::Result<()> {
 			return Err(io::Error::last_os_error());
 		}
 	}
+	Ok(storage)
+}
 
+fn set_path_dacl_entries(path: &Path, entries: &[AclEntry]) -> io::Result<()> {
+	let acl = build_acl(entries)?;
 	let path = wide_path(path);
-	// SAFETY: `path` and `acl` remain live for the call. Passing null owner,
+	// SAFETY: `path` and the ACL remain live for the call. Passing null owner,
 	// group, and SACL pointers updates only the protected DACL.
 	let status = unsafe {
 		SetNamedSecurityInfoW(
@@ -265,11 +301,10 @@ fn set_path_dacl_entries(path: &Path, entries: &[AclEntry]) -> io::Result<()> {
 			DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
 			null_mut(),
 			null_mut(),
-			acl,
+			acl.as_ptr().cast(),
 			null_mut(),
 		)
 	};
-
 	if status == ERROR_SUCCESS {
 		Ok(())
 	} else {
@@ -470,6 +505,19 @@ mod tests {
 			},
 		];
 		set_path_dacl_entries(path, &entries).unwrap();
+	}
+
+	#[test]
+	fn new_shared_secret_directory_has_private_acl_at_creation() {
+		let parent = tempfile::tempdir().unwrap();
+		set_world_access(
+			parent.path(),
+			FILE_ALL_ACCESS,
+			OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+		);
+		let directory = parent.path().join("monosecret-files");
+		create_private_directory(&directory).unwrap();
+		assert!(path_acl_is_trusted(&directory, AclObjectKind::Directory, false).unwrap());
 	}
 
 	#[test]

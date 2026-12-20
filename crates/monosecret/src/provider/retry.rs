@@ -428,6 +428,10 @@ impl Provider for RetryingProvider {
 		self.inner.supports_delete()
 	}
 
+	fn deletion_unsupported(&self) -> MonosecretError {
+		self.inner.deletion_unsupported()
+	}
+
 	fn check_deletable(&self, addr: Address<'_>) -> Result<()> {
 		self.read(|| self.inner.check_deletable(addr))
 	}

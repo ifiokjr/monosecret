@@ -102,7 +102,7 @@ use crate::validation::ValidationErrors;
 struct ChildSignalForwarder {
 	signals: Option<Signals>,
 	handle: SignalHandle,
-	thread: Option<JoinHandle<()>>,
+	thread: Option<JoinHandle<Signals>>,
 	poll_signals: bool,
 }
 
@@ -173,6 +173,9 @@ impl ChildSignalForwarder {
 					forward(signal);
 				}
 			}
+			// Handle::close can still be sending its wakeup when this loop exits.
+			// Keep the receiving socket alive in the thread result until join.
+			signals
 		}));
 	}
 }
