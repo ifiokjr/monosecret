@@ -1,9 +1,12 @@
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::process::Command;
 use std::sync::Mutex;
 
 use serde::Deserialize;
 use serde::Serialize;
+use serde_json::Value;
+use serde_json::json;
 
 use crate::MonosecretError;
 use crate::Result;
@@ -83,10 +86,146 @@ impl OnePasswordField {
 	}
 }
 
+fn write_error(message: &'static str) -> MonosecretError {
+	MonosecretError::ProviderOperationFailed(message.to_owned())
+}
+
+fn malformed_item() -> MonosecretError {
+	write_error("1Password returned a malformed item for editing")
+}
+
+fn safe_selector(value: &str) -> bool {
+	!value.trim().is_empty() && !value.trim_start().starts_with('-') && !value.contains('\0')
+}
+
+fn unique_match<T>(mut matches: impl Iterator<Item = T>) -> Result<Option<T>> {
+	let first = matches.next();
+	if matches.next().is_some() {
+		return Err(write_error("Ambiguous 1Password write target"));
+	}
+	Ok(first)
+}
+
+// Template edits can erase passkeys. Login items can have one even when the
+// CLI omits it from JSON. Also check nested metadata on other item types.
+fn has_passkey(value: &Value) -> bool {
+	match value {
+		Value::Array(values) => values.iter().any(has_passkey),
+		Value::Object(map) => {
+			map.iter().any(|(key, value)| {
+				let key = key.to_ascii_lowercase();
+				key.contains("passkey")
+					|| (matches!(key.as_str(), "type" | "purpose" | "kind" | "category")
+						&& value
+							.as_str()
+							.is_some_and(|s| s.to_ascii_lowercase().contains("passkey")))
+					|| has_passkey(value)
+			})
+		}
+		_ => false,
+	}
+}
+
+impl OnePasswordItem {
+	/// Validate the typed view, but change only the original JSON so unknown
+	/// metadata and unrelated revealed values survive the round trip.
+	fn update_field(
+		&self,
+		document: &mut Value,
+		reference: &SecretReference,
+		value: &str,
+		conceal: bool,
+	) -> Result<()> {
+		let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
+		let mut sections = HashMap::new();
+		for section in &self.sections {
+			if section.id.trim().is_empty() || sections.insert(&section.id, section).is_some() {
+				return Err(malformed_item());
+			}
+		}
+
+		let mut field_ids = HashSet::new();
+		for field in &self.fields {
+			if field.id.trim().is_empty()
+				|| field.field_type.trim().is_empty()
+				|| !field_ids.insert(field.id.as_str())
+			{
+				return Err(malformed_item());
+			}
+			if let Some(section) = &field.section {
+				let declared = sections.get(&section.id).ok_or_else(malformed_item)?;
+				if section.label.is_some() && section.label != declared.label {
+					return Err(malformed_item());
+				}
+			}
+		}
+
+		// Resolve the section before looking at fields. Two sections can share
+		// a label even if only one currently contains the requested field.
+		let section_id = if let Some(name) = &reference.section {
+			let section = unique_match(self.sections.iter().filter(|s| {
+				same(&s.id, name) || s.label.as_ref().is_some_and(|label| same(label, name))
+			}))?;
+			if let Some(section) = section {
+				Some(section.id.clone())
+			} else {
+				let id = uuid::Uuid::new_v4().simple().to_string();
+				if document.get("sections").is_none() {
+					document["sections"] = json!([]);
+				}
+				document["sections"]
+					.as_array_mut()
+					.ok_or_else(malformed_item)?
+					.push(json!({"id": id, "label": name}));
+				Some(id)
+			}
+		} else {
+			None
+		};
+
+		let matches_name = |f: &OnePasswordField| {
+			same(&f.id, &reference.field)
+				|| f.label
+					.as_ref()
+					.is_some_and(|label| same(label, &reference.field))
+		};
+		let index = unique_match(self.fields.iter().enumerate().filter_map(|(index, f)| {
+			(matches_name(f) && f.section.as_ref().map(|s| &s.id) == section_id.as_ref())
+				.then_some(index)
+		}))?;
+		let fields = document["fields"]
+			.as_array_mut()
+			.ok_or_else(malformed_item)?;
+		if let Some(index) = index {
+			let field = fields.get_mut(index).ok_or_else(malformed_item)?;
+			field["value"] = json!(value);
+			if conceal {
+				field["type"] = json!("CONCEALED");
+			}
+		} else {
+			if section_id.is_none() && self.fields.iter().any(matches_name) {
+				return Err(write_error("Specify a section for this 1Password field"));
+			}
+			let mut field = json!({
+				"id": uuid::Uuid::new_v4().simple().to_string(),
+				"label": reference.field, "type": "CONCEALED", "value": value,
+			});
+			if let Some(id) = section_id {
+				field
+					.as_object_mut()
+					.ok_or_else(malformed_item)?
+					.insert("section".into(), json!({"id": id}));
+			}
+			fields.push(field);
+		}
+		Ok(())
+	}
+}
+
 /// Template for creating new `OnePassword` items via the CLI.
 ///
 /// This struct is serialized to JSON and passed to the `op item create` command
-/// using the `--template` flag. It defines the structure and metadata for
+/// on stdin. It defines the structure and metadata for
 /// new secure note items that store secrets.
 #[derive(Debug, Serialize)]
 struct OnePasswordItemTemplate {
@@ -644,42 +783,13 @@ impl OnePasswordProvider {
 			.filter(|token| !token.expose_secret().is_empty())
 	}
 
-	/// Executes a `OnePassword` CLI command with proper error handling.
-	///
-	/// This method handles:
-	/// - Setting up authentication (account, service token)
-	/// - Executing the command
-	/// - Parsing error messages for common issues
-	/// - Providing helpful error messages for missing CLI
-	///
-	/// # Arguments
-	///
-	/// * `args` - The command arguments to pass to `op`
-	/// * `stdin_data` - Optional data to write to stdin
-	///
-	/// # Returns
-	///
-	/// * `Result<String>` - The command output or an error
-	///
-	/// # Errors
-	///
-	/// Returns specific errors for:
-	/// - Missing `OnePassword` CLI installation
-	/// - Authentication required
-	/// - Command execution failures
-	/// - Stdin write failures
-	fn execute_op_command(&self, args: &[&str], stdin_data: Option<&str>) -> Result<String> {
+	/// Run without logging. Write responses and errors may contain the entire item.
+	fn run_op_command(
+		&self,
+		args: &[&str],
+		stdin_data: Option<&str>,
+	) -> Result<std::process::Output> {
 		use std::process::Stdio;
-
-		tracing::debug!(
-			command = %self.op_command,
-			args = ?args,
-			has_stdin = stdin_data.is_some(),
-			has_service_token = self.effective_service_account_token().is_some(),
-			account = ?self.config.account,
-			vault = ?self.config.default_vault,
-			"executing 1Password CLI command"
-		);
 
 		let mut cmd = Command::new(&self.op_command);
 		strip_op_session_env(&mut cmd);
@@ -702,7 +812,13 @@ impl OnePasswordProvider {
 
 		#[cfg(test)]
 		if let Some(command_override) = &self.command_override {
-			return command_override(&cmd, stdin_data);
+			return command_override(&cmd, stdin_data).map(|stdout| {
+				std::process::Output {
+					status: std::process::ExitStatus::default(),
+					stdout: stdout.into_bytes(),
+					stderr: Vec::new(),
+				}
+			});
 		}
 
 		// Configure stdio based on whether we have stdin data
@@ -747,6 +863,40 @@ impl OnePasswordProvider {
 			}
 		};
 
+		Ok(output)
+	}
+
+	/// Keep write lookups as private as the edit itself. Even a failed command
+	/// can echo stdin on stderr, including values unrelated to this update.
+	fn execute_write_command(&self, args: &[&str], stdin: Option<&str>) -> Result<Vec<u8>> {
+		let failed = || {
+			write_error(match args {
+				["item", "list", ..] => "1Password item list failed before writing",
+				["item", "get", ..] => "1Password item get failed before editing",
+				["item", "edit", ..] => "1Password item edit failed",
+				_ => "1Password item create failed",
+			})
+		};
+		let output = self.run_op_command(args, stdin).map_err(|_| failed())?;
+		if !output.status.success() {
+			return Err(failed());
+		}
+		Ok(output.stdout)
+	}
+
+	/// Read commands retain their existing diagnostics and fallback handling.
+	fn execute_op_command(&self, args: &[&str], stdin_data: Option<&str>) -> Result<String> {
+		tracing::debug!(
+			command = %self.op_command,
+			args = ?args,
+			has_stdin = stdin_data.is_some(),
+			has_service_token = self.effective_service_account_token().is_some(),
+			account = ?self.config.account,
+			vault = ?self.config.default_vault,
+			"executing 1Password CLI command"
+		);
+
+		let output = self.run_op_command(args, stdin_data)?;
 		if !output.status.success() {
 			let error_msg = String::from_utf8_lossy(&output.stderr);
 
@@ -1673,29 +1823,113 @@ impl OnePasswordProvider {
 		))
 	}
 
-	/// Writes a value to the pinned reference via `op item edit` in the given
-	/// vault.
-	///
-	/// The referenced item must already exist: references point at externally
-	/// managed items, so the provider never creates one. `op item edit` adds
-	/// the field to the item if it is missing.
-	fn set_reference(
+	/// A failed or incomplete listing must never authorize creation.
+	fn find_item_id_for_write(&self, title: &str, vault: &str) -> Result<Option<String>> {
+		let output = self.execute_write_command(
+			&["item", "list", "--vault", vault, "--format", "json"],
+			None,
+		)?;
+		let invalid = || write_error("1Password returned a malformed item list before writing");
+		let items: Vec<Value> = serde_json::from_slice(&output).map_err(|_| invalid())?;
+		let mut ids = HashSet::new();
+		let mut selected = None;
+		for item in &items {
+			let id = item
+				.get("id")
+				.and_then(Value::as_str)
+				.filter(|id| safe_selector(id))
+				.ok_or_else(invalid)?;
+			let name = item
+				.get("title")
+				.and_then(Value::as_str)
+				.filter(|s| !s.trim().is_empty())
+				.ok_or_else(invalid)?;
+			if !ids.insert(id) {
+				return Err(invalid());
+			}
+			if name == title && selected.replace(id.to_owned()).is_some() {
+				return Err(write_error("Ambiguous 1Password item title"));
+			}
+		}
+		Ok(selected)
+	}
+
+	fn edit_item(
 		&self,
 		vault: &str,
 		reference: &SecretReference,
-		value: &SecretBytes,
+		listed_id: Option<&str>,
+		value: &str,
+		conceal: bool,
 	) -> Result<()> {
-		let value = super::require_utf8("onepassword", value)?;
-		let assignment = format!("{}={}", Self::assignment_target(reference), value);
-		let args = vec![
-			"item",
-			"edit",
-			&reference.item,
-			"--vault",
-			vault,
-			&assignment,
-		];
-		self.execute_op_command(&args, None)?;
+		let selector = listed_id.unwrap_or(&reference.item);
+		if !safe_selector(vault)
+			|| !safe_selector(selector)
+			|| reference.field.trim().is_empty()
+			|| reference
+				.section
+				.as_ref()
+				.is_some_and(|s| s.trim().is_empty())
+		{
+			return Err(write_error("Invalid 1Password write target"));
+		}
+
+		let output = self.execute_write_command(
+			&[
+				"item", "get", selector, "--vault", vault, "--format", "json", "--reveal",
+			],
+			None,
+		)?;
+		let mut document: Value = serde_json::from_slice(&output).map_err(|_| malformed_item())?;
+		let category = document
+			.get("category")
+			.and_then(Value::as_str)
+			.filter(|name| !name.trim().is_empty())
+			.ok_or_else(malformed_item)?;
+		if category.trim().eq_ignore_ascii_case("LOGIN") || has_passkey(&document) {
+			return Err(write_error(
+				"Edit Login and passkey items in 1Password to preserve passkeys",
+			));
+		}
+
+		let item = OnePasswordItem::deserialize(&document).map_err(|_| malformed_item())?;
+		if item
+			.title
+			.as_ref()
+			.is_none_or(|title| title.trim().is_empty())
+		{
+			return Err(malformed_item());
+		}
+		// Serde accepts positional arrays for structs. Only edit named objects.
+		for key in ["fields", "sections"] {
+			if let Some(entries) = document.get(key).and_then(Value::as_array) {
+				for entry in entries {
+					if !entry.is_object()
+						|| (key == "fields" && entry.get("section").is_some_and(|s| !s.is_object()))
+					{
+						return Err(malformed_item());
+					}
+				}
+			}
+		}
+		let id = item
+			.id
+			.as_deref()
+			.filter(|id| safe_selector(id))
+			.ok_or_else(malformed_item)?;
+		if listed_id.is_some_and(|expected| id != expected)
+			|| !item_matches_name(&item, &reference.item)
+		{
+			return Err(write_error(
+				"1Password returned a different item for editing",
+			));
+		}
+
+		item.update_field(&mut document, reference, value, conceal)?;
+		self.execute_write_command(
+			&["item", "edit", id, "--vault", vault],
+			Some(&document.to_string()),
+		)?;
 		Ok(())
 	}
 
@@ -1801,18 +2035,6 @@ impl OnePasswordProvider {
 				}
 			}
 			Err(e) => Err(e),
-		}
-	}
-
-	/// Builds the `[section.]field` left-hand side of an `op item edit`
-	/// assignment. Periods are structural in `op`'s assignment syntax and get
-	/// backslash-escaped so they stay part of the name.
-	fn assignment_target(reference: &SecretReference) -> String {
-		let escape = |s: &str| s.replace('.', "\\.");
-
-		match &reference.section {
-			Some(section) => format!("{}.{}", escape(section), escape(&reference.field)),
-			None => escape(&reference.field),
 		}
 	}
 
@@ -2250,87 +2472,48 @@ impl Provider for OnePasswordProvider {
 		}
 	}
 
-	/// Stores or updates a secret in `OnePassword`.
-	///
-	/// If an item with the same title exists, it updates the "value" field.
-	/// Otherwise, it creates a new Secure Note item with the secret data.
-	///
-	/// # Arguments
-	///
-	/// * `project` - The project name
-	/// * `key` - The secret key
-	/// * `value` - The secret value to store
-	/// * `profile` - The profile to use for vault selection
-	///
-	/// # Returns
-	///
-	/// * `Ok(())` - Secret stored successfully
-	/// * `Err(_)` - Storage or authentication error
-	///
-	/// # Errors
-	///
-	/// - Authentication required if not signed in
-	/// - Item creation/update failures
-	/// - Temporary file creation errors
+	/// Native references only edit existing items. Convention writes can
+	/// create a Secure Note after a successful lookup with no matching title.
 	fn set(&self, addr: Address<'_>, value: &SecretBytes) -> Result<()> {
-		let (project, profile, key) = match addr {
-			Address::Native(native) => {
-				let coords = self.entry_coordinates(addr)?;
-				let (vault, reference) = self.native_reference(&coords)?;
-				// Writes through a native address go to the existing item in
-				// place (`op item edit` adds a missing field but never creates
-				// an item): a whole-item address writes its `value` field, the
-				// same field convention reads extract first.
-				let reference = reference.unwrap_or_else(|| {
-					SecretReference {
-						item: native.item.clone(),
-						section: None,
-						field: "value".to_string(),
-					}
-				});
-				return self.set_reference(&vault, &reference, value);
-			}
-			Address::Convention {
-				project,
-				profile,
-				key,
-			} => (project, profile, key),
+		let text = super::require_utf8("onepassword", value)?;
+		if self
+			.config
+			.account
+			.as_deref()
+			.is_some_and(|s| !safe_selector(s))
+		{
+			return Err(write_error("Invalid 1Password account"));
+		}
+		let Address::Convention {
+			project,
+			profile,
+			key,
+		} = addr
+		else {
+			let coords = self.entry_coordinates(addr)?;
+			let (vault, reference) = self.native_reference(&coords)?;
+			let reference =
+				reference.ok_or_else(|| write_error("Missing 1Password write field"))?;
+			return self.edit_item(&vault, &reference, None, text, false);
 		};
 
 		let vault = self.get_vault_name();
-		let item_name = self.format_item_name(project, key, profile);
-
-		// Check if item exists by listing items (more reliable than get which requires
-		// a readable value). This prevents creating duplicates when an item exists
-		// but has no extractable value field.
-		if let Some(item_id) = self.find_item_id(&item_name, &vault)? {
-			// Item exists, update it by ID to avoid "more than one item" ambiguity.
-			// The `[concealed]` type also converts a text `value` field written
-			// by an earlier version, so updating a secret always hides it.
-			let field_assignment = format!(
-				"value[concealed]={}",
-				super::require_utf8("onepassword", value)?
-			);
-			let args = vec![
-				"item",
-				"edit",
-				&item_id,
-				"--vault",
-				&vault,
-				&field_assignment,
-			];
-
-			self.execute_op_command(&args, None)?;
-		} else {
-			// Item doesn't exist, create it
-			let template = self.create_item_template(project, key, value, profile)?;
-			let template_json = serde_json::to_string(&template)?;
-
-			let args = vec!["item", "create", "--vault", &vault, "-"];
-
-			self.execute_op_command(&args, Some(&template_json))?;
+		let title = self.format_item_name(project, key, profile);
+		if !safe_selector(&vault) || title.trim().is_empty() {
+			return Err(write_error("Invalid 1Password vault or item title"));
 		}
-
+		if let Some(id) = self.find_item_id_for_write(&title, &vault)? {
+			let reference = SecretReference {
+				item: title,
+				section: None,
+				field: "value".into(),
+			};
+			return self.edit_item(&vault, &reference, Some(&id), text, true);
+		}
+		let template = self.create_item_template(project, key, value, profile)?;
+		let json = serde_json::to_string(&template)
+			.map_err(|_| write_error("Unable to serialize 1Password item template"))?;
+		self.execute_write_command(&["item", "create", "--vault", &vault, "-"], Some(&json))?;
 		Ok(())
 	}
 
@@ -2929,28 +3112,6 @@ mod tests {
 	}
 
 	#[test]
-	fn assignment_target_escapes_dots() {
-		let reference = SecretReference {
-			item: "db".to_string(),
-			section: Some("api.keys".to_string()),
-			field: "connection.url".to_string(),
-		};
-		assert_eq!(
-			OnePasswordProvider::assignment_target(&reference),
-			"api\\.keys.connection\\.url"
-		);
-
-		let reference = SecretReference {
-			section: None,
-			..reference
-		};
-		assert_eq!(
-			OnePasswordProvider::assignment_target(&reference),
-			"connection\\.url"
-		);
-	}
-
-	#[test]
 	fn pasted_reference_hint_preserves_spaces() {
 		// Spaces in vault and item names must survive into the translation
 		// hint, since users paste references straight from the 1Password app.
@@ -3246,43 +3407,6 @@ mod tests {
 					{"label": "value", "type": "CONCEALED", "value": "test secret"},
 				])
 			);
-			Ok(String::new())
-		}));
-
-		provider
-			.set(
-				Address::Convention {
-					project: "proj",
-					profile: "prod",
-					key: "API_KEY",
-				},
-				&SecretBytes::from_utf8("test secret"),
-			)
-			.unwrap();
-	}
-
-	#[test]
-	fn set_conceals_the_value_field_when_updating_items() {
-		let mut provider = OnePasswordProvider::new(config("onepassword://Personal"));
-		provider.command_override = Some(std::sync::Arc::new(|command, stdin| {
-			let args = command_args(command);
-			if args == ["item", "list", "--vault", "Personal", "--format", "json"] {
-				return Ok(
-					r#"[{"id":"item-1","title":"monosecret/proj/prod/API_KEY"}]"#.to_string(),
-				);
-			}
-			assert_eq!(
-				args,
-				[
-					"item",
-					"edit",
-					"item-1",
-					"--vault",
-					"Personal",
-					"value[concealed]=test secret"
-				]
-			);
-			assert!(stdin.is_none());
 			Ok(String::new())
 		}));
 
@@ -3605,7 +3729,7 @@ mod tests {
 				["item", "get", "--vault", "Development", "--format", "json"]
 			);
 			assert_eq!(stdin.expect("batched item names on stdin"), "Dotfiles\n");
-			let section_fields: Vec<serde_json::Value> = stubbed_manifest
+			let section_fields: Vec<Value> = stubbed_manifest
 				.iter()
 				.map(|(_name, section, field)| {
 					serde_json::json!({
@@ -3617,7 +3741,7 @@ mod tests {
 					})
 				})
 				.collect();
-			let sections: Vec<serde_json::Value> = stubbed_manifest
+			let sections: Vec<Value> = stubbed_manifest
 				.iter()
 				.map(
 					|(_name, section, _field)| serde_json::json!({"id": section, "label": section}),
@@ -4912,7 +5036,7 @@ mod tests {
 		use std::sync::Arc;
 		use std::sync::Mutex;
 
-		let listed = serde_json::Value::Array(
+		let listed = Value::Array(
 			(0..10)
 				.map(|index| {
 					serde_json::json!({
@@ -5740,3 +5864,6 @@ mod tests {
 		assert_eq!(calls.lock().unwrap().len(), 2);
 	}
 }
+
+#[cfg(all(test, unix))]
+mod write_tests;
