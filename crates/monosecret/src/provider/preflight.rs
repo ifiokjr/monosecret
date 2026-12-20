@@ -221,6 +221,10 @@ impl Provider for PreflightGuard {
 		self.inner.supports_delete()
 	}
 
+	fn deletion_unsupported(&self) -> MonosecretError {
+		self.inner.deletion_unsupported()
+	}
+
 	fn check_deletable(&self, addr: Address<'_>) -> Result<()> {
 		self.inner.check_deletable(addr)
 	}
@@ -368,11 +372,30 @@ mod tests {
 	use super::AuthCheckCache;
 	use super::PreflightGuard;
 	use super::ProviderWithPreflight;
+	use crate::MonosecretError;
 	use crate::Result;
 	use crate::SecretBytes;
 	use crate::config::NativeAddress;
 	use crate::provider::Address;
 	use crate::provider::Provider;
+
+	#[test]
+	fn deletion_diagnostic_survives_wrappers() {
+		let backend = Arc::new(ProfileRecordingProvider {
+			profile: Arc::default(),
+		});
+		let guard = PreflightGuard::new(ProviderWithPreflight {
+			provider: Box::new(backend),
+			preflight: Some(Box::new(|| panic!("unexpected preflight"))),
+		});
+		let provider = crate::provider::RetryingProvider::new(
+			Box::new(guard),
+			crate::provider::RetryPolicy::default(),
+		);
+		assert!(
+			matches!(provider.deletion_unsupported(), MonosecretError::ProviderOperationFailed(message) if message == "this store retains every entry")
+		);
+	}
 
 	struct ProfileRecordingProvider {
 		profile: Arc<Mutex<Option<String>>>,
@@ -405,6 +428,10 @@ mod tests {
 
 		fn uri(&self) -> String {
 			"profile-recording://".to_string()
+		}
+
+		fn deletion_unsupported(&self) -> MonosecretError {
+			MonosecretError::ProviderOperationFailed("this store retains every entry".into())
 		}
 
 		fn set_profile(&self, profile: &str) {

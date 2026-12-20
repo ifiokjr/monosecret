@@ -2750,9 +2750,9 @@ checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
 name = "file-lease"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42c7b104a34bde65ef60a8906d4b3477cdcca268c94d108a79c4d4cc48bbddd4"
+checksum = "b058cc71c5c89bd310235cbf5943df4c725d183fc1ef0fc16002daf738542bd7"
 dependencies = [
  "core-foundation 0.10.1",
  "libc",
@@ -4259,9 +4259,9 @@ dependencies = [
 
 [[package]]
 name = "keepass"
-version = "0.13.21"
+version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "099ef92d510311bb00a8fb6c6599b5c496124bae15438a206d3498d5285cb53e"
+checksum = "806049805d04e8b5793c7bf65b4126ede348194135ebd938a4fe3d37d6833a31"
 dependencies = [
  "aes 0.9.3",
  "base64 0.23.1",
@@ -5939,9 +5939,9 @@ checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
 
 [[package]]
 name = "quick-xml"
-version = "0.41.0"
+version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
 dependencies = [
  "memchr",
  "serde",

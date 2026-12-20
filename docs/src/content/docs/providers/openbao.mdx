@@ -231,6 +231,12 @@ cannot overwrite the entry's other fields.
 DATABASE_URL = { description = "DB", ref = { item = "myapp/config", field = "db_url" }, providers = ["openbao://bao.example.com:8200/secret"] }
 ```
 
+### Nested JSON fields
+
+A field containing an object, array, number, or boolean is returned as JSON
+text; `null` is treated as missing. Use `extract` with a JSON pointer to select
+a nested value after resolving the field.
+
 ## CI/CD
 
 AppRole avoids placing a user token in the CI environment:

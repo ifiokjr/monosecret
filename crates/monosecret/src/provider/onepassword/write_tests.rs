@@ -112,6 +112,9 @@ fn edits_by_id_preserve_the_entire_item_except_the_selected_value() {
 		result.unwrap();
 		let mut expected = item();
 		expected["fields"][index]["value"] = json!(SECRET);
+		if addr == convention() {
+			expected["fields"][index]["type"] = json!("CONCEALED");
+		}
 		assert_eq!(calls.stdin.unwrap(), expected);
 		let selector = if addr == convention() {
 			"item-id"

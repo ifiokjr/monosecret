@@ -69,23 +69,16 @@ fn load_dotenv(path: &std::path::Path) -> Result<HashMap<String, String>> {
 	Ok(iter.into_iter().collect())
 }
 
-/// Converts a dotenv parse error into a message that names the file and the
-/// position but never the line's content: a store line holds secret material,
-/// and the dependency's error `Display` prints the raw offending line. The
-/// kind's own display is content-free.
+/// Report malformed stores without retaining their secret-bearing input.
 fn dotenv_error_without_content(path: &std::path::Path, error: dotenv::Error) -> MonosecretError {
-	match error {
-		dotenv::Error::Parse(parse, _) => {
-			MonosecretError::ProviderOperationFailed(format!(
-				"dotenv store '{}' is malformed at line {}, column {}: {}. The offending line is \
-			 withheld because dotenv stores hold secret material.",
-				path.display(),
-				parse.line(),
-				parse.column(),
-				parse.kind(),
-			))
-		}
-		other => MonosecretError::Dotenv(other),
+	if matches!(error, dotenv::Error::Parse(..)) {
+		MonosecretError::ProviderOperationFailed(format!(
+			"dotenv store '{}' is malformed: {}",
+			path.display(),
+			MonosecretError::from(error),
+		))
+	} else {
+		MonosecretError::from(error)
 	}
 }
 

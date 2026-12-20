@@ -393,20 +393,10 @@ fn parse_dotenv(plaintext: &[u8]) -> Result<HashMap<String, String>> {
 		.load()
 		.map(|vars| vars.into_iter().collect())
 		.map_err(|error| {
-			match error {
-				// The dependency's error `Display` prints the raw offending line,
-				// which here is decrypted plaintext.
-				dotenv::Error::Parse(parse, _) => {
-					provider_err(format!(
-						"decrypted age store is malformed at line {}, column {}: {}. The offending \
-				 line is withheld because it holds secret material.",
-						parse.line(),
-						parse.column(),
-						parse.kind(),
-					))
-				}
-				other => provider_err(format!("Failed to parse decrypted content: {other}")),
-			}
+			provider_err(format!(
+				"Failed to parse decrypted content: {}",
+				MonosecretError::from(error)
+			))
 		})
 }
 

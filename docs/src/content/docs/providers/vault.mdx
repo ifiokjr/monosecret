@@ -239,6 +239,12 @@ The mount is not a ref coordinate: it comes from the provider URI (`secret` in
 the example). To read one secret from a different mount, give that secret a
 provider entry whose URI names the mount.
 
+### Nested JSON fields
+
+A field containing an object, array, number, or boolean is returned as JSON
+text; `null` is treated as missing. Use `extract` with a JSON pointer to select
+a nested value after resolving the field.
+
 ## CI/CD
 
 Monosecret 0.2 can use AppRole to keep a user token out of the environment by

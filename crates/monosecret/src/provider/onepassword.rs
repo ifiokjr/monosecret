@@ -134,6 +134,7 @@ impl OnePasswordItem {
 		document: &mut Value,
 		reference: &SecretReference,
 		value: &str,
+		conceal: bool,
 	) -> Result<()> {
 		let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
 		let mut sections = HashMap::new();
@@ -198,6 +199,9 @@ impl OnePasswordItem {
 		if let Some(index) = index {
 			let field = fields.get_mut(index).ok_or_else(malformed_item)?;
 			field["value"] = json!(value);
+			if conceal {
+				field["type"] = json!("CONCEALED");
+			}
 		} else {
 			if section_id.is_none() && self.fields.iter().any(matches_name) {
 				return Err(write_error("Specify a section for this 1Password field"));
@@ -245,7 +249,7 @@ struct OnePasswordItemTemplate {
 struct OnePasswordFieldTemplate {
 	/// Human-readable label for the field (e.g., "project", "key", "value").
 	label: String,
-	/// The type of field. Always "STRING" for monosecret fields.
+	/// The field type, "STRING" for metadata or "CONCEALED" for the secret.
 	#[serde(rename = "type")]
 	field_type: String,
 	/// The actual value to store in the field.
@@ -1856,6 +1860,7 @@ impl OnePasswordProvider {
 		reference: &SecretReference,
 		listed_id: Option<&str>,
 		value: &str,
+		conceal: bool,
 	) -> Result<()> {
 		let selector = listed_id.unwrap_or(&reference.item);
 		if !safe_selector(vault)
@@ -1920,7 +1925,7 @@ impl OnePasswordProvider {
 			));
 		}
 
-		item.update_field(&mut document, reference, value)?;
+		item.update_field(&mut document, reference, value, conceal)?;
 		self.execute_write_command(
 			&["item", "edit", id, "--vault", vault],
 			Some(&document.to_string()),
@@ -2134,7 +2139,7 @@ impl OnePasswordProvider {
 				},
 				OnePasswordFieldTemplate {
 					label: "value".to_string(),
-					field_type: "STRING".to_string(),
+					field_type: "CONCEALED".to_string(),
 					value: super::require_utf8("onepassword", value)?.to_string(),
 				},
 			],
@@ -2489,7 +2494,7 @@ impl Provider for OnePasswordProvider {
 			let (vault, reference) = self.native_reference(&coords)?;
 			let reference =
 				reference.ok_or_else(|| write_error("Missing 1Password write field"))?;
-			return self.edit_item(&vault, &reference, None, text);
+			return self.edit_item(&vault, &reference, None, text, false);
 		};
 
 		let vault = self.get_vault_name();
@@ -2503,7 +2508,7 @@ impl Provider for OnePasswordProvider {
 				section: None,
 				field: "value".into(),
 			};
-			return self.edit_item(&vault, &reference, Some(&id), text);
+			return self.edit_item(&vault, &reference, Some(&id), text, true);
 		}
 		let template = self.create_item_template(project, key, value, profile)?;
 		let json = serde_json::to_string(&template)
@@ -3380,6 +3385,41 @@ mod tests {
 		let error = provider.execute_op_command(&["whoami"], None).unwrap_err();
 		assert!(error.to_string().contains("NUL"));
 		assert!(!format!("{error:?}: {error}").contains("private-token"));
+	}
+
+	#[test]
+	fn set_conceals_the_value_field_on_new_items() {
+		let mut provider = OnePasswordProvider::new(config("onepassword://Personal"));
+		provider.command_override = Some(std::sync::Arc::new(|command, stdin| {
+			let args = command_args(command);
+			if args == ["item", "list", "--vault", "Personal", "--format", "json"] {
+				return Ok("[]".to_string());
+			}
+			assert_eq!(args, ["item", "create", "--vault", "Personal", "-"]);
+			let template: Value = serde_json::from_str(stdin.unwrap()).unwrap();
+			assert_eq!(template["title"], "monosecret/proj/prod/API_KEY");
+			assert_eq!(template["category"], "SECURE_NOTE");
+			assert_eq!(
+				template["fields"],
+				serde_json::json!([
+					{"label": "project", "type": "STRING", "value": "proj"},
+					{"label": "key", "type": "STRING", "value": "API_KEY"},
+					{"label": "value", "type": "CONCEALED", "value": "test secret"},
+				])
+			);
+			Ok(String::new())
+		}));
+
+		provider
+			.set(
+				Address::Convention {
+					project: "proj",
+					profile: "prod",
+					key: "API_KEY",
+				},
+				&SecretBytes::from_utf8("test secret"),
+			)
+			.unwrap();
 	}
 
 	fn framed_output(template: &InjectTemplate, values: &[&str]) -> String {
@@ -5017,7 +5057,7 @@ mod tests {
 					"id": format!("item-{index}"),
 					"fields": [{
 						"id": "value",
-						"type": "STRING",
+						"type": if index % 2 == 0 { "STRING" } else { "CONCEALED" },
 						"label": "value",
 						"value": format!("value-{index}"),
 					}],

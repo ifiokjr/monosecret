@@ -36,7 +36,11 @@ function native(): NativeBinding {
     const packageName = platformPackages[platform];
 
     if (packageName === undefined) {
-      throw new MonosecretError("addon", `unsupported native platform ${platform}`);
+      const detail = localError instanceof Error ? localError.message : String(localError);
+      throw new MonosecretError(
+        "addon",
+        `unsupported native platform ${platform}. Local error: ${detail}`,
+      );
     }
 
     try {
