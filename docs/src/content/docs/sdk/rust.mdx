@@ -122,6 +122,19 @@ The Rust-first API complements `declare_secrets!`: `Spec` describes and
 resolves names dynamically, while the macro continues to generate statically
 typed fields from a manifest at compile time.
 
+### Inspect scopes and declarations
+
+`spec.scopes()` lists scope names in sorted order; `spec.scope_members(name)`
+returns members in declaration order. Scopes are global and may name a secret
+that a particular profile does not declare. `spec.declared_secrets(profile)`
+returns only names declared directly in the root profile; `spec.secrets(profile)`
+includes inherited names. `spec.declared_secret(profile, name)` exposes the
+local description and explicit required setting without contacting providers.
+
+`resolve_named_bytes_read_only` reads one inline secret and its dependencies
+without generating missing values, creating secret files, or updating provider
+caches. It rejects file-backed dependencies and still records audited reads.
+
 ## Listing providers {/* #listing-providers-050 */}
 
 <VersionCompatibility version="0.5.0" />

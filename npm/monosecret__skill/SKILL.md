@@ -5,6 +5,15 @@ description: Use Monosecret to manage declarative development secrets, cloud age
 
 Prefer `monosecret.toml` and `MONOSECRET_*` environment variables. Legacy `secretspec.toml` and `SECRETSPEC_*` names are compatibility fallbacks only.
 
+## Find the active configuration
+
+Check `monosecret --version` and locate the manifest, accounting for `--file`,
+`MONOSECRET_FILE`, and inherited declarations through `extends`. Preserve the
+project name because providers may use it to address secrets. Use
+`monosecret config show` to inspect effective settings without fetching values.
+Project provider aliases take precedence over user aliases; reads try declared
+providers in order, while writes target the first provider.
+
 ## Cloud coding-agent playbook
 
 When running inside a cloud coding environment (Claude Code Cloud, Antigravity, Cursor Cloud, OpenAI Codex Cloud):
