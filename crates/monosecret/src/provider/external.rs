@@ -2063,6 +2063,17 @@ fn wire_ttl_ms(max_age: Duration) -> u64 {
 mod tests {
 	use super::*;
 
+	/// Create an owner-only directory regardless of the host umask; tempfile's
+	/// default tempdir permissions are filtered through the umask.
+	#[cfg(unix)]
+	fn private_tempdir() -> tempfile::TempDir {
+		use std::os::unix::fs::PermissionsExt;
+		tempfile::Builder::new()
+			.permissions(std::fs::Permissions::from_mode(0o700))
+			.tempdir()
+			.unwrap()
+	}
+
 	#[test]
 	fn retry_metadata_and_terminal_errors_survive_the_adapter() {
 		let error = ipc_error(monosecret_rpc::Error::Remote(RpcError::unavailable(Some(
@@ -2477,7 +2488,7 @@ mod tests {
 	fn platform_policy_accepts_owner_only_files_and_rejects_writable_registration() {
 		use std::os::unix::fs::PermissionsExt;
 
-		let directory = tempfile::tempdir().unwrap();
+		let directory = private_tempdir();
 		let executable = directory.path().join("endpoint");
 		std::fs::write(&executable, "endpoint").unwrap();
 		std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -2624,7 +2635,7 @@ mod tests {
 	fn a_writable_ancestor_above_a_tight_parent_is_rejected() {
 		use std::os::unix::fs::PermissionsExt;
 
-		let directory = tempfile::tempdir().unwrap();
+		let directory = private_tempdir();
 		let loose = directory.path().join("loose");
 		std::fs::create_dir(&loose).unwrap();
 		let bin = loose.join("bin");
@@ -2657,7 +2668,7 @@ mod tests {
 	fn a_sticky_world_writable_ancestor_is_accepted() {
 		use std::os::unix::fs::PermissionsExt;
 
-		let directory = tempfile::tempdir().unwrap();
+		let directory = private_tempdir();
 		let sticky = directory.path().join("sticky");
 		std::fs::create_dir(&sticky).unwrap();
 		let bin = sticky.join("bin");
@@ -2681,7 +2692,7 @@ mod tests {
 	fn a_symlinked_component_is_validated_through_to_its_target() {
 		use std::os::unix::fs::PermissionsExt;
 
-		let directory = tempfile::tempdir().unwrap();
+		let directory = private_tempdir();
 		let real = directory.path().join("real");
 		let executable = real.join("bin").join("endpoint");
 		owner_only_executable(&executable);

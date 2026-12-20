@@ -26,7 +26,7 @@ crate-type = ["cdylib"]
 # zend_string_init_interned) without dllimport linkage on Windows, which
 # fails the MSVC link of the extension DLL.
 # 0.16.3+ also removes the vulnerable ZIP 8 build dependency.
-ext-php-rs = "0.16.3"
+ext-php-rs = "0.17.4"
 monosecret = { workspace = true }
 
 [lints]

@@ -74,6 +74,7 @@ fn dotenv_diagnostics_hide_values_even_when_fallback_succeeds() {
 
 #[cfg(feature = "age")]
 #[test]
+#[allow(deprecated)] // Exercise compatibility with existing classic age keys.
 fn age_diagnostics_hide_decrypted_values_even_when_fallback_succeeds() {
 	use std::io::Write;
 

@@ -72,6 +72,7 @@ enum ParsedIdentity {
 }
 
 impl ParsedIdentity {
+	#[allow(deprecated)] // Retain existing SSH identities for compatibility.
 	fn to_recipients(&self) -> Result<Vec<Box<dyn Recipient + Send>>> {
 		match self {
 			Self::Age(identity_file) => {
@@ -435,6 +436,7 @@ fn parse_recipients_file(path: &Path) -> Result<Vec<Box<dyn Recipient + Send>>> 
 /// Parses one recipient string in the same order as age's recipients-file
 /// parser. Native tagged recipients must precede the generic plugin syntax
 /// because `age1tag...` would otherwise be treated as `age-plugin-tag`.
+#[allow(deprecated)] // Classic x25519, tag, and SSH recipients stay readable for compatibility.
 fn parse_recipient(s: &str) -> Result<Box<dyn Recipient + Send>> {
 	if let Ok(r) = s.parse::<age::x25519::Recipient>() {
 		return Ok(Box::new(r));
