@@ -1,6 +1,7 @@
 ---
 "rust:monosecret": feat
 "@monosecret/skill": fix
+"@monosecret/client": fix
 ---
 
 # Sync upstream SecretSpec fixes and SDK features
