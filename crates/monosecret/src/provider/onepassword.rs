@@ -3396,7 +3396,7 @@ mod tests {
 				return Ok("[]".to_string());
 			}
 			assert_eq!(args, ["item", "create", "--vault", "Personal", "-"]);
-			let template: serde_json::Value = serde_json::from_str(stdin.unwrap()).unwrap();
+			let template: Value = serde_json::from_str(stdin.unwrap()).unwrap();
 			assert_eq!(template["title"], "monosecret/proj/prod/API_KEY");
 			assert_eq!(template["category"], "SECURE_NOTE");
 			assert_eq!(

@@ -69,7 +69,7 @@ fn read_only_inline_resolution_preserves_empty_and_stale_caches() {
             revision = "1.0"
             [providers]
             cache = {cache_uri}
-            source = {{ uri = {store_uri}, cache = {{ provider = "cache", max_age = "{max_age}" }} }}
+            source = {{ uri = {store_uri}, cache = {{ provider = "cache", max_age = "{max_age}", allow_plaintext = true }} }}
             [profiles.default]
             TOKEN = {{ description = "cached", providers = ["source"] }}
         "#)).unwrap();
