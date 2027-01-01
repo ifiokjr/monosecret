@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io::Write;
+use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Output;
@@ -107,7 +108,7 @@ impl Fixture {
 	}
 }
 
-fn global_config_dir(home: &std::path::Path) -> PathBuf {
+fn global_config_dir(home: &Path) -> PathBuf {
 	let directory = home.join("config").join("monosecret");
 
 	if cfg!(windows) {
@@ -117,7 +118,7 @@ fn global_config_dir(home: &std::path::Path) -> PathBuf {
 	}
 }
 
-fn forward_slashes(path: &std::path::Path) -> String {
+fn forward_slashes(path: &Path) -> String {
 	path.display().to_string().replace('\\', "/")
 }
 
@@ -508,6 +509,273 @@ fn refresh_managed_paths_after_upgrade_without_overwriting_a_changed_link() {
 	assert_eq!(fs::read_to_string(&rc).unwrap(), saved);
 	assert_eq!(
 		fs::read_link(&link).unwrap(),
-		std::path::Path::new("/other/terraform-credentials-monosecret")
+		Path::new("/other/terraform-credentials-monosecret")
 	);
+}
+
+const MAX_INPUT: usize = 1024 * 1024;
+
+fn store_files(dir: &Path) -> Vec<PathBuf> {
+	let mut files = Vec::new();
+
+	if !dir.is_dir() {
+		return files;
+	}
+
+	for entry in fs::read_dir(dir).unwrap() {
+		let path = entry.unwrap().path();
+
+		if path.is_dir() {
+			files.extend(store_files(&path));
+		} else {
+			files.push(path);
+		}
+	}
+
+	files
+}
+
+#[test]
+fn credential_commands_record_reason_and_caller() {
+	let f = Fixture::new();
+	f.success(
+		CLI,
+		&[
+			"--reason",
+			"rotate registry token",
+			"--caller",
+			"ci",
+			"cargo",
+			"login",
+		],
+		"audited-token\n",
+	);
+	let log = fs::read_to_string(f.0.path().join("audit.log")).unwrap();
+	assert!(log.contains("rotate registry token"), "{log}");
+	assert!(log.contains("ci"), "{log}");
+	f.success(
+		CLI,
+		&["--reason", "clear registry token", "cargo", "logout"],
+		"",
+	);
+}
+
+#[test]
+fn helpers_reject_oversized_input_and_print_usage() {
+	let f = Fixture::new();
+	let oversized = "x".repeat(MAX_INPUT + 1);
+	f.failure(CLI, &["cargo", "login"], &oversized);
+	f.failure(CLI, &["terraform", "login"], &oversized);
+	f.failure(
+		CLI,
+		&["aws", "login"],
+		&format!(
+			r#"{{"AccessKeyId":"{}","SecretAccessKey":"id"}}"#,
+			"a".repeat(MAX_INPUT)
+		),
+	);
+	f.failure(
+		TF,
+		&["store", "example.org"],
+		&format!(r#"{{"token":"{}"}}"#, "t".repeat(MAX_INPUT)),
+	);
+
+	let cargo_usage = f.run(CARGO, &[], "");
+	assert!(!cargo_usage.status.success());
+	assert!(String::from_utf8_lossy(&cargo_usage.stderr).contains("--cargo-plugin"));
+
+	let tf_usage = f.run(TF, &[], "");
+	assert!(!tf_usage.status.success());
+	assert!(String::from_utf8_lossy(&tf_usage.stderr).contains("get|store|forget"));
+
+	let mut oversized_request = "x".repeat(MAX_INPUT + 1);
+	oversized_request.push('\n');
+	let cargo_large = f.run(CARGO, &["--cargo-plugin"], &oversized_request);
+	assert!(!cargo_large.status.success());
+	assert!(String::from_utf8_lossy(&cargo_large.stderr).contains("protocol failed"));
+}
+
+#[test]
+fn cargo_login_without_a_token_asks_for_stdin() {
+	let f = Fixture::new();
+	let request =
+		json!({"v":1,"kind":"login","registry":{"index-url":"sparse+https://index.crates.io/"}});
+	let response = &f.cargo(&[request])[0];
+	assert_eq!(response["Err"]["kind"], "other");
+	assert!(
+		response["Err"]["message"]
+			.as_str()
+			.unwrap()
+			.contains("stdin")
+	);
+}
+
+#[test]
+fn configure_rejects_invalid_files_and_skips_absent_helpers() {
+	let f = Fixture::new();
+	let cargo_dir = f.0.path().join(".cargo");
+	fs::create_dir_all(&cargo_dir).unwrap();
+	fs::write(cargo_dir.join("config.toml"), "[[[").unwrap();
+	f.failure(CLI, &["cargo", "configure", "--yes"], "");
+	fs::write(cargo_dir.join("config.toml"), [0xff, 0xfe, 0xfd]).unwrap();
+	f.failure(CLI, &["cargo", "configure", "--yes"], "");
+	fs::write(cargo_dir.join("config.toml"), "registry = 1\n").unwrap();
+	f.failure(CLI, &["cargo", "configure", "--yes"], "");
+	fs::write(
+		cargo_dir.join("config.toml"),
+		"[registry]\nglobal-credential-providers = \"cargo:token\"\n",
+	)
+	.unwrap();
+	f.failure(CLI, &["cargo", "configure", "--yes"], "");
+
+	fs::remove_file(cargo_dir.join("config.toml")).unwrap();
+	f.success(CLI, &["cargo", "unconfigure", "--yes"], "");
+	assert!(!cargo_dir.join("config.toml").exists());
+	f.success(CLI, &["cargo", "configure", "--yes"], "");
+	f.success(CLI, &["cargo", "unconfigure", "--yes"], "");
+	let cargo_text = fs::read_to_string(cargo_dir.join("config.toml")).unwrap();
+	assert!(!cargo_text.contains("global-credential-providers"));
+	assert!(!cargo_text.contains("cargo-credential-monosecret"));
+
+	fs::write(f.0.path().join(".terraformrc"), "{}\n").unwrap();
+	f.failure(CLI, &["terraform", "configure", "--yes"], "");
+	fs::write(f.0.path().join(".terraformrc"), [0xff, 0xfe]).unwrap();
+	f.failure(CLI, &["terraform", "configure", "--yes"], "");
+	fs::remove_file(f.0.path().join(".terraformrc")).unwrap();
+	f.success(CLI, &["terraform", "unconfigure", "--yes"], "");
+	assert!(!f.0.path().join(".terraformrc").exists());
+}
+
+#[test]
+fn configure_preserves_files_without_a_trailing_newline() {
+	let f = Fixture::new();
+	fs::write(
+		f.0.path().join("aws-config"),
+		"[default]\nregion = us-east-1",
+	)
+	.unwrap();
+	f.success(CLI, &["aws", "configure", "--yes"], "");
+	let aws = fs::read_to_string(f.0.path().join("aws-config")).unwrap();
+	assert!(aws.starts_with("[default]\nregion = us-east-1\n"));
+	assert!(aws.contains("credential_process"));
+
+	fs::write(f.0.path().join(".terraformrc"), "disable_checkpoint = true").unwrap();
+	f.success(CLI, &["terraform", "configure", "--yes"], "");
+	let rc = fs::read_to_string(f.0.path().join(".terraformrc")).unwrap();
+	assert!(rc.starts_with("disable_checkpoint = true\n"));
+	assert!(rc.contains("credentials_helper"));
+}
+
+#[test]
+fn aws_config_rejects_malformed_and_duplicate_sections() {
+	let f = Fixture::new();
+	fs::write(f.0.path().join("aws-config"), "[profile work\n").unwrap();
+	f.failure(CLI, &["aws", "configure", "--profile", "work", "--yes"], "");
+	fs::write(
+		f.0.path().join("aws-config"),
+		"[profile work]\nregion = a\n[profile work]\nregion = b\n",
+	)
+	.unwrap();
+	f.failure(CLI, &["aws", "configure", "--profile", "work", "--yes"], "");
+}
+
+#[test]
+fn aws_login_rejects_invalid_version_and_expiration() {
+	let f = Fixture::new();
+	f.failure(
+		CLI,
+		&["aws", "login"],
+		r#"{"Version":2,"AccessKeyId":"id","SecretAccessKey":"secret"}"#,
+	);
+	f.failure(
+		CLI,
+		&["aws", "login"],
+		r#"{"Version":1,"AccessKeyId":"id","SecretAccessKey":"secret","Expiration":"tomorrow"}"#,
+	);
+	f.failure(
+		CLI,
+		&["aws", "login"],
+		r#"{"Version":1,"AccessKeyId":"","SecretAccessKey":"secret"}"#,
+	);
+}
+
+#[test]
+fn helpers_require_a_default_provider_and_reject_invalid_store_values() {
+	let f = Fixture::new();
+	let config = global_config_dir(f.0.path()).join("config.toml");
+	fs::write(&config, "[audit]\npath = 'audit.log'\n").unwrap();
+	f.failure(CLI, &["cargo", "login"], "token\n");
+
+	let f = Fixture::new();
+	fs::write(f.0.path().join("store"), "not-a-directory").unwrap();
+	f.failure(CLI, &["cargo", "login"], "token\n");
+
+	let f = Fixture::new();
+	f.success(CLI, &["cargo", "login"], "good-token\n");
+	let files = store_files(&f.0.path().join("store"));
+	assert_ne!(files.len(), 0);
+
+	for path in files {
+		fs::write(path, "bad\nvalue").unwrap();
+	}
+
+	let request =
+		json!({"v":1,"kind":"get","registry":{"index-url":"sparse+https://index.crates.io/"}});
+	let response = &f.cargo(&[request])[0];
+	assert_eq!(response["Err"]["kind"], "other");
+}
+
+#[test]
+fn terraform_configure_requires_the_helper_binary() {
+	let f = Fixture::new();
+	let bin = f.0.path().join("bin");
+	fs::create_dir(&bin).unwrap();
+	let isolated = bin.join(if cfg!(windows) {
+		"monosecret.exe"
+	} else {
+		"monosecret"
+	});
+	fs::copy(CLI, &isolated).unwrap();
+	let out = Command::new(&isolated)
+		.args(["terraform", "configure", "--yes"])
+		.current_dir(f.0.path())
+		.env("HOME", f.0.path())
+		.env("USERPROFILE", f.0.path())
+		.env("XDG_CONFIG_HOME", f.0.path().join("config"))
+		.env("XDG_STATE_HOME", f.0.path().join("state"))
+		.env("APPDATA", f.0.path().join("config"))
+		.env("LOCALAPPDATA", f.0.path().join("state"))
+		.env("TF_CLI_CONFIG_FILE", f.0.path().join(".terraformrc"))
+		.output()
+		.unwrap();
+	assert!(!out.status.success());
+	assert!(String::from_utf8_lossy(&out.stderr).contains("alongside"));
+}
+
+#[cfg(unix)]
+#[test]
+fn aws_credentials_refuse_to_print_to_a_terminal() {
+	let f = Fixture::new();
+	f.success(
+		CLI,
+		&["aws", "login"],
+		r#"{"AccessKeyId":"id","SecretAccessKey":"secret"}"#,
+	);
+	let status = Command::new("python3")
+		.args([
+			"-c",
+			"import os,pty,sys\npid,fd=pty.fork()\nif pid==0:\n os.execvp(sys.argv[1], sys.argv[1:])\n_,status=os.waitpid(pid,0)\nraise SystemExit(os.waitstatus_to_exitcode(status))",
+			CLI,
+			"aws",
+			"credentials",
+		])
+		.current_dir(f.0.path())
+		.env("HOME", f.0.path())
+		.env("USERPROFILE", f.0.path())
+		.env("XDG_CONFIG_HOME", f.0.path().join("config"))
+		.env("XDG_STATE_HOME", f.0.path().join("state"))
+		.env("AWS_CONFIG_FILE", f.0.path().join("aws-config"))
+		.status()
+		.unwrap();
+	assert!(!status.success());
 }
