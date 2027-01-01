@@ -555,7 +555,7 @@ impl AuditLogger {
 	/// auditing is disabled or no log location can be established.
 	#[cfg(test)]
 	pub(crate) fn from_config(config: &AuditConfig) -> Option<Self> {
-		Self::from_config_with_cloud(config, None)
+		Self::from_config_with_cloud(config, None, true)
 	}
 
 	/// Builds a logger with optional configured cloud environment attribution
@@ -564,9 +564,13 @@ impl AuditLogger {
 	/// When `MONOSECRET_AUDIT_URL` or `[audit.remote]` is configured, remote
 	/// auditing remains active even if local `[audit] enabled = false` or the
 	/// local filesystem is read-only.
+	///
+	/// `announce` controls the first-run note on stderr. Credential helpers keep
+	/// auditing enabled and suppress that note so protocol stdout stays clean.
 	pub(crate) fn from_config_with_cloud(
 		config: &AuditConfig,
 		configured_cloud_env: Option<&str>,
+		announce: bool,
 	) -> Option<Self> {
 		let remote = config.effective_remote().map(RemoteAuditSink::new);
 
@@ -584,7 +588,7 @@ impl AuditLogger {
 
 			match JsonlSink::new(path.clone(), config.max_size_bytes) {
 				Ok(sink) => {
-					if first_run {
+					if first_run && announce {
 						eprintln!(
 							"{} monosecret is now recording secret access to {} \
                                  (disable with [audit] enabled = false in ~/.config/monosecret/config.toml)",

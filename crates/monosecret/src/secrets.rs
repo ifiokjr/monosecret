@@ -3452,7 +3452,19 @@ impl Secrets {
 		// A Spec already owns the exact compiled view produced by validation,
 		// so file and Rust frontends both arrive here without recompiling.
 		let (config, manifest) = spec.into_parts();
-		Self::from_compiled_spec(config, manifest, base_dir.into(), true)
+		Self::from_compiled_spec(config, manifest, base_dir.into(), true, true)
+	}
+
+	/// The Terraform credentials protocol requires silent success, even on a
+	/// first write. Keep auditing enabled but suppress informational output and
+	/// ignore ambient provider, profile, scope, and reason variables.
+	#[cfg(feature = "cli")]
+	pub(crate) fn from_helper_spec(spec: Spec, base_dir: &Path) -> Result<Self> {
+		let (config, manifest) = spec.into_parts();
+		let mut secrets =
+			Self::from_compiled_spec(config, manifest, base_dir.to_owned(), false, false)?;
+		secrets.silence_progress();
+		Ok(secrets)
 	}
 
 	/// Load an explicit path for a resolver session without consulting ambient
@@ -3464,7 +3476,7 @@ impl Secrets {
 			.parent()
 			.map_or_else(|| PathBuf::from("."), Path::to_path_buf);
 		let (config, manifest) = spec.into_parts();
-		Self::from_compiled_spec(config, manifest, config_dir, false)
+		Self::from_compiled_spec(config, manifest, config_dir, false, true)
 	}
 
 	/// Parse an inline resolver manifest with inheritance rooted at `base_dir`.
@@ -3472,7 +3484,7 @@ impl Secrets {
 	pub(crate) fn load_inline_ipc(source: &str, base_dir: &Path) -> Result<Self> {
 		let config = Config::from_inline(source, base_dir)?;
 		let manifest = config.validate_and_compile()?;
-		Self::from_compiled_spec(config, manifest, base_dir.to_path_buf(), false)
+		Self::from_compiled_spec(config, manifest, base_dir.to_path_buf(), false, true)
 	}
 
 	fn from_compiled_spec(
@@ -3480,6 +3492,7 @@ impl Secrets {
 		manifest: CompiledSpec,
 		config_dir: PathBuf,
 		use_ambient_session: bool,
+		announce_audit: bool,
 	) -> Result<Self> {
 		let global_config = GlobalConfig::load()?;
 		let configured_cloud_env = global_config
@@ -3495,6 +3508,7 @@ impl Secrets {
 				.and_then(|g| g.audit.clone())
 				.unwrap_or_default(),
 			configured_cloud_env,
+			announce_audit,
 		)
 		.map(Arc::new);
 		let mut secrets = Self::from_config_parts(
@@ -6807,13 +6821,17 @@ impl Secrets {
 		encoded_typed_input: bool,
 	) -> Result<()> {
 		let stored = self.store_secret_with_input(name, input, encoded_typed_input)?;
-		eprintln!(
-			"{} Secret '{}' saved to {} (profile: {})",
-			"✓".green(),
-			name,
-			stored.provider_name,
-			stored.profile
-		);
+
+		if self.progress {
+			eprintln!(
+				"{} Secret '{}' saved to {} (profile: {})",
+				"✓".green(),
+				name,
+				stored.provider_name,
+				stored.profile
+			);
+		}
+
 		Ok(())
 	}
 

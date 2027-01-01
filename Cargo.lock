@@ -4838,6 +4838,7 @@ dependencies = [
  "google-cloud-gax",
  "google-cloud-secretmanager-v1",
  "http",
+ "idna",
  "inquire",
  "insta",
  "insta-cmd",

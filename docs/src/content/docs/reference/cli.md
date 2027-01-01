@@ -293,6 +293,48 @@ A read-only source provider is rejected. A built-in alias that declares no
 credentials reports that there is nothing to store. An external alias with no
 mappings may still request credentials dynamically (0.4.0+).
 
+### cargo (0.6.0+)
+
+Manage [Cargo registry tokens](/integrations/cargo/) in your default provider.
+Login prompts privately or reads a token from stdin. The default is crates.io.
+
+```bash
+monosecret cargo configure [--yes]
+monosecret cargo login [--index-url URL]
+monosecret cargo logout [--index-url URL]
+monosecret cargo unconfigure [--yes]
+```
+
+### aws (0.6.0+)
+
+Manage [AWS credentials](/integrations/aws/) for an AWS profile (default
+`default`). Login accepts a key pair interactively or version 1 JSON on stdin.
+The AWS CLI or SDK invokes `credentials` to read sensitive JSON.
+
+```bash
+monosecret aws configure [--profile NAME] [--yes]
+monosecret aws login [--profile NAME]
+monosecret aws credentials [--profile NAME]
+monosecret aws logout [--profile NAME]
+monosecret aws unconfigure [--profile NAME] [--yes]
+```
+
+### terraform (0.6.0+)
+
+Manage [Terraform CLI tokens](/integrations/terraform/) for a service host
+(default `app.terraform.io`). Login prompts privately or reads a token from stdin.
+
+```bash
+monosecret terraform configure [--yes]
+monosecret terraform login [HOST]
+monosecret terraform logout [HOST]
+monosecret terraform unconfigure [--yes]
+```
+
+For Cargo, AWS and Terraform, `--yes` confirms configuration changes without
+a prompt. Logout deletes a provider record. Unconfigure removes registration
+and retains stored credentials. All three use embedded specs and reject `--file`.
+
 ### docker configure (0.3+)
 
 Configure Docker to retrieve credentials for one registry through Monosecret.

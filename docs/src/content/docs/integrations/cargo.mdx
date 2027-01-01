@@ -1,0 +1,62 @@
+---
+title: Cargo credentials
+description: Store Cargo registry tokens through Monosecret and use them from any checkout.
+---
+
+import VersionCompatibility from '../../../components/VersionCompatibility.astro';
+
+<VersionCompatibility version="0.6.0" />
+
+Cargo can retrieve registry tokens through the
+[Cargo credential provider protocol](https://doc.rust-lang.org/cargo/reference/credential-provider-protocol.html).
+Install `cargo-credential-monosecret` on your `PATH` alongside `monosecret`.
+Use `monosecret config global init` to choose a writable, secure default provider first.
+The helper uses the user configuration and the `default` Monosecret profile.
+It ignores local manifests, `MONOSECRET_PROVIDER`, `MONOSECRET_PROFILE` and
+`MONOSECRET_SCOPE`.
+
+## Register and sign in
+
+<VersionCompatibility version="0.6.0" />
+
+```bash
+monosecret cargo configure
+monosecret cargo login
+```
+
+The hidden prompt stores a crates.io token. You can also pipe a token to
+`monosecret cargo login` or use Cargo's own `cargo login` with the helper.
+
+Registration adds `cargo-credential-monosecret` to
+`[registry].global-credential-providers` in `$CARGO_HOME/config.toml`
+(default `~/.cargo/config.toml`). Cargo's legacy `config` takes precedence
+if present. An existing list keeps its other providers. A new list contains
+only Monosecret. Include `cargo:token` earlier in the list if you need Cargo's
+built-in token fallback. Check for registry-specific overrides before relying
+on the global setting.
+
+For a private registry, use its HTTP(S) index URL, including the `sparse+`
+prefix where applicable. Registry names can differ across checkouts.
+
+```bash
+monosecret cargo login --index-url sparse+https://registry.example.org/index/
+```
+
+The sparse and Git indexes for crates.io share a credential. Other indexes
+have separate records. Use public index URLs without credentials, queries or
+fragments. The index identifies the resource in the audit log.
+
+## Remove access
+
+<VersionCompatibility version="0.6.0" />
+
+```bash
+monosecret cargo logout --index-url sparse+https://registry.example.org/index/
+monosecret cargo logout
+monosecret cargo unconfigure
+```
+
+Logout deletes the selected token from the provider. Unconfigure removes the
+helper from Cargo's list and keeps stored tokens. Registration leaves existing
+tokens in Cargo's credentials file untouched. After verifying the new setup,
+review those entries separately and revoke obsolete tokens at the registry.

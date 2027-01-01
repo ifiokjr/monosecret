@@ -29,6 +29,16 @@ name = "git-credential-monosecret"
 path = "src/bin/git-credential-monosecret.rs"
 required-features = ["cli"]
 
+[[bin]]
+name = "cargo-credential-monosecret"
+path = "src/bin/cargo-credential-monosecret.rs"
+required-features = ["cli"]
+
+[[bin]]
+name = "terraform-credentials-monosecret"
+path = "src/bin/terraform-credentials-monosecret.rs"
+required-features = ["cli"]
+
 # The hot-path benchmarks the `perf` CI job compares against the base branch.
 # `cli` is needed for shell rendering; `__bench` opens the crate-private cache
 # codec. Both are deliberately small so the bench build stays fast.
@@ -76,6 +86,7 @@ futures-util = { workspace = true, optional = true }
 google-cloud-gax = { workspace = true, optional = true }
 google-cloud-secretmanager-v1 = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
+idna = { workspace = true, optional = true }
 ini = { workspace = true, optional = true }
 inquire = { workspace = true, optional = true }
 is_executable = { workspace = true, optional = true }
@@ -243,6 +254,7 @@ cli = [
   "dep:clap_complete_nushell",
   "dep:is_executable",
   "dep:dunce",
+  "dep:idna",
 ]
 keyring = ["runtime", "dep:keyring", "dep:whoami", "dep:security-framework"]
 kdbx = ["runtime", "dep:keepass"]
