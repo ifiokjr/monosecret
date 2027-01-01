@@ -779,3 +779,259 @@ fn aws_credentials_refuse_to_print_to_a_terminal() {
 		.unwrap();
 	assert!(!status.success());
 }
+
+#[test]
+fn helpers_fail_when_the_store_cannot_initialize_read_or_delete() {
+	let f = Fixture::new();
+	fs::write(
+		global_config_dir(f.0.path()).join("config.toml"),
+		"[[[invalid",
+	)
+	.unwrap();
+	f.failure(CLI, &["cargo", "login"], "token\n");
+
+	let f = Fixture::new();
+	f.success(CLI, &["cargo", "login"], "good-token\n");
+	let files = store_files(&f.0.path().join("store"));
+	assert_ne!(files.len(), 0);
+
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+
+		for path in &files {
+			fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+		}
+
+		let request =
+			json!({"v":1,"kind":"get","registry":{"index-url":"sparse+https://index.crates.io/"}});
+		let response = &f.cargo(&[request])[0];
+		assert_eq!(response["Err"]["kind"], "other");
+
+		for path in &files {
+			fs::set_permissions(path, fs::Permissions::from_mode(0o644)).unwrap();
+		}
+
+		let store = f.0.path().join("store");
+
+		for entry in store_files(&store)
+			.into_iter()
+			.chain(std::iter::once(store.clone()))
+		{
+			if entry.is_dir() || entry == store {
+				fs::set_permissions(&entry, fs::Permissions::from_mode(0o555)).unwrap();
+			}
+		}
+
+		for dir in walk_dirs(&store) {
+			fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).unwrap();
+		}
+
+		f.failure(CLI, &["cargo", "logout"], "");
+
+		for dir in walk_dirs(&store) {
+			fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+		}
+	}
+}
+
+#[cfg(unix)]
+fn walk_dirs(dir: &Path) -> Vec<PathBuf> {
+	let mut dirs = vec![dir.to_path_buf()];
+
+	if !dir.is_dir() {
+		return dirs;
+	}
+
+	for entry in fs::read_dir(dir).unwrap() {
+		let path = entry.unwrap().path();
+
+		if path.is_dir() {
+			dirs.extend(walk_dirs(&path));
+		}
+	}
+
+	dirs
+}
+
+#[test]
+fn aws_configure_rejects_an_unsupported_executable_path() {
+	let f = Fixture::new();
+	let bin = f.0.path().join("bin$aws");
+	fs::create_dir(&bin).unwrap();
+	let isolated = bin.join(if cfg!(windows) {
+		"monosecret.exe"
+	} else {
+		"monosecret"
+	});
+	fs::copy(CLI, &isolated).unwrap();
+	let out = Command::new(&isolated)
+		.args(["aws", "configure", "--yes"])
+		.current_dir(f.0.path())
+		.env("HOME", f.0.path())
+		.env("USERPROFILE", f.0.path())
+		.env("XDG_CONFIG_HOME", f.0.path().join("config"))
+		.env("XDG_STATE_HOME", f.0.path().join("state"))
+		.env("APPDATA", f.0.path().join("config"))
+		.env("LOCALAPPDATA", f.0.path().join("state"))
+		.env("AWS_CONFIG_FILE", f.0.path().join("aws-config"))
+		.output()
+		.unwrap();
+	assert!(!out.status.success());
+	assert!(String::from_utf8_lossy(&out.stderr).contains("Unsupported executable path"));
+}
+
+#[cfg(unix)]
+#[test]
+fn terraform_configure_rejects_a_non_utf8_plugin_path() {
+	use std::ffi::OsString;
+	use std::os::unix::ffi::OsStringExt;
+
+	let f = Fixture::new();
+	let bin = f.0.path().join(OsString::from_vec(b"bin\xffdir".to_vec()));
+	fs::create_dir(&bin).unwrap();
+	fs::copy(CLI, bin.join("monosecret")).unwrap();
+	fs::copy(TF, bin.join("terraform-credentials-monosecret")).unwrap();
+	let out = Command::new(bin.join("monosecret"))
+		.args(["terraform", "configure", "--yes"])
+		.current_dir(f.0.path())
+		.env("HOME", f.0.path())
+		.env("USERPROFILE", f.0.path())
+		.env("XDG_CONFIG_HOME", f.0.path().join("config"))
+		.env("XDG_STATE_HOME", f.0.path().join("state"))
+		.env("TF_CLI_CONFIG_FILE", f.0.path().join(".terraformrc"))
+		.output()
+		.unwrap();
+	assert!(!out.status.success());
+	assert!(String::from_utf8_lossy(&out.stderr).contains("Non-UTF-8"));
+}
+
+#[cfg(unix)]
+fn run_tty(home: &Path, exe: &str, args: &[&str], writes: &[&str]) -> Output {
+	let mut command = Command::new("python3");
+	command
+		.arg("-c")
+		.arg(
+			r#"
+import os, pty, select, sys, time
+exe = sys.argv[1]
+args = sys.argv[2:]
+sep = args.index("--")
+writes = args[sep + 1 :]
+args = args[:sep]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(exe, [exe, *args])
+out = b""
+sent = 0
+deadline = time.time() + 8
+status = None
+while time.time() < deadline:
+    ready, _, _ = select.select([fd], [], [], 0.1)
+    if ready:
+        try:
+            chunk = os.read(fd, 1024)
+        except OSError:
+            chunk = b""
+        if chunk:
+            out += chunk
+            ready_prompt = (
+                b"Token for" in out
+                or b"access key" in out
+                or b"(y/N)" in out
+                or b"Register " in out
+                or b"Remove " in out
+            )
+            if sent < len(writes) and ready_prompt:
+                os.write(fd, (writes[sent] + "\n").encode())
+                sent += 1
+                out += b"\0"
+    wpid, raw = os.waitpid(pid, os.WNOHANG)
+    if wpid == pid:
+        status = os.waitstatus_to_exitcode(raw)
+        break
+if status is None:
+    os.kill(pid, 9)
+    os.waitpid(pid, 0)
+    raise SystemExit("tty command timed out: " + out.decode("utf-8", "replace"))
+sys.stdout.buffer.write(out)
+raise SystemExit(status)
+"#,
+		)
+		.arg(exe)
+		.args(args)
+		.arg("--")
+		.args(writes)
+		.current_dir(home)
+		.env("HOME", home)
+		.env("USERPROFILE", home)
+		.env("XDG_CONFIG_HOME", home.join("config"))
+		.env("XDG_STATE_HOME", home.join("state"))
+		.env("APPDATA", home.join("config"))
+		.env("LOCALAPPDATA", home.join("state"))
+		.env("CARGO_HOME", home.join(".cargo"))
+		.env("TF_CLI_CONFIG_FILE", home.join(".terraformrc"))
+		.env("AWS_CONFIG_FILE", home.join("aws-config"))
+		.stdout(Stdio::piped())
+		.stderr(Stdio::piped());
+	command.output().unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn interactive_prompts_store_tokens_and_can_decline_configuration() {
+	let f = Fixture::new();
+	let login = run_tty(f.0.path(), CLI, &["cargo", "login"], &["tty-token"]);
+	assert!(
+		login.status.success(),
+		"{}",
+		String::from_utf8_lossy(&login.stderr)
+	);
+	let request =
+		json!({"v":1,"kind":"get","registry":{"index-url":"sparse+https://index.crates.io/"}});
+	assert_eq!(f.cargo(&[request])[0]["Ok"]["token"], "tty-token");
+
+	let aws = run_tty(
+		f.0.path(),
+		CLI,
+		&["aws", "login"],
+		&["AKIATTY", "tty-secret"],
+	);
+	assert!(
+		aws.status.success(),
+		"{}",
+		String::from_utf8_lossy(&aws.stderr)
+	);
+	assert_eq!(
+		serde_json::from_str::<Value>(&f.success(CLI, &["aws", "credentials"], "")).unwrap()["AccessKeyId"],
+		"AKIATTY"
+	);
+
+	let declined = run_tty(f.0.path(), CLI, &["cargo", "configure"], &["n"]);
+	assert!(
+		declined.status.success(),
+		"{}",
+		String::from_utf8_lossy(&declined.stderr)
+	);
+	assert!(!f.0.path().join(".cargo/config.toml").exists());
+
+	let accepted = run_tty(f.0.path(), CLI, &["cargo", "configure"], &["y"]);
+	assert!(
+		accepted.status.success(),
+		"{}",
+		String::from_utf8_lossy(&accepted.stderr)
+	);
+	assert!(
+		fs::read_to_string(f.0.path().join(".cargo/config.toml"))
+			.unwrap()
+			.contains("cargo-credential-monosecret")
+	);
+
+	let tf_declined = run_tty(f.0.path(), CLI, &["terraform", "configure"], &["n"]);
+	assert!(
+		tf_declined.status.success(),
+		"{}",
+		String::from_utf8_lossy(&tf_declined.stderr)
+	);
+	assert!(!f.0.path().join(".terraformrc").exists());
+}
