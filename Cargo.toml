@@ -64,6 +64,7 @@ insta = { version = "1", features = [
   "redactions",
 ], default-features = false }
 insta-cmd = { default-features = false, version = "^0.7" }
+idna = "1.1.0"
 is_executable = "1.0"
 jiff = "1.1"
 json-patch = "4.2.0"

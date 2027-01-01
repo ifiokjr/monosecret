@@ -90,6 +90,7 @@ monosecret run -- your-command  # inject secrets into a command's environment
 - `monosecret claude`, `monosecret codex`, and `monosecret pi` configure native command-backed AI coding-agent credential helpers.
 - `monosecret completions <shell>` emits shell completions (bash, zsh, fish, nushell).
 - `docker-credential-monosecret` and `git-credential-monosecret` plug the store into Docker and Git credential helpers; `monosecret docker` / `monosecret git` configure them. Pass `--caller` (plus `--caller-version`/`--caller-operation`) to attribute access in audit records.
+- `monosecret cargo`, `monosecret aws`, and `monosecret terraform` store Cargo registry tokens, AWS key pairs, and Terraform CLI host tokens in the user default provider. `cargo-credential-monosecret` and `terraform-credentials-monosecret` speak the native helper protocols.
 - `monosecret import` migrates secrets between providers with a preflight, verification, and optional `--delete-source` cleanup that only runs after every write is verified.
 - `monosecret audit` inspects local hash-chained JSONL access records (`--verify` checks tamper evidence).
 

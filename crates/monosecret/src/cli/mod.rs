@@ -4,6 +4,7 @@ mod codex;
 mod completion;
 mod config_show;
 mod credential_integration;
+mod credentials;
 mod docker;
 mod git;
 mod pi;
@@ -537,6 +538,21 @@ enum Commands {
 	Config {
 		#[command(subcommand)]
 		action: ConfigAction,
+	},
+	/// Manage AWS `credential_process` credentials (0.6.0+)
+	Aws {
+		#[command(subcommand)]
+		action: credentials::AwsAction,
+	},
+	/// Manage Cargo registry credentials (0.6.0+)
+	Cargo {
+		#[command(subcommand)]
+		action: credentials::TokenAction<credentials::CargoIndex>,
+	},
+	/// Manage Terraform CLI host credentials (0.6.0+)
+	Terraform {
+		#[command(subcommand)]
+		action: credentials::TokenAction<credentials::TerraformHost>,
 	},
 	/// Manage Docker registry credential integration (0.20+)
 	Docker {
@@ -1783,6 +1799,15 @@ fn main_impl() -> Result<()> {
 				caller.as_ref(),
 				typed,
 			)
+		}
+		Commands::Aws { action } => {
+			credentials::aws_action(action, typed, cli.reason.as_deref(), caller.as_ref())
+		}
+		Commands::Cargo { action } => {
+			credentials::token_action(action, typed, cli.reason.as_deref(), caller.as_ref())
+		}
+		Commands::Terraform { action } => {
+			credentials::token_action(action, typed, cli.reason.as_deref(), caller.as_ref())
 		}
 		Commands::Docker { action } => {
 			docker::run(

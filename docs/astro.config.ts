@@ -477,6 +477,21 @@ Values can be resolved from: keyring (default), KeePass KDBX (0.3+), dotenv file
               badge: { text: "0.3+", variant: "note" },
             },
             {
+              label: "Cargo credentials",
+              slug: "integrations/cargo",
+              badge: { text: "0.6+", variant: "note" },
+            },
+            {
+              label: "AWS credentials",
+              slug: "integrations/aws",
+              badge: { text: "0.6+", variant: "note" },
+            },
+            {
+              label: "Terraform credentials",
+              slug: "integrations/terraform",
+              badge: { text: "0.6+", variant: "note" },
+            },
+            {
               label: "direnv",
               slug: "integrations/direnv",
             },
