@@ -881,7 +881,9 @@ fn aws_configure_rejects_an_unsupported_executable_path() {
 	assert!(String::from_utf8_lossy(&out.stderr).contains("Unsupported executable path"));
 }
 
-#[cfg(unix)]
+// APFS and HFS+ reject illegal UTF-8 path bytes, so this helper path can
+// only be constructed on Linux.
+#[cfg(target_os = "linux")]
 #[test]
 fn terraform_configure_rejects_a_non_utf8_plugin_path() {
 	use std::ffi::OsString;
